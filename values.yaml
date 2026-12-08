@@ -115,6 +115,14 @@ subnetRouter:
     repository: tailscale/tailscale
     tag: "v1.104.2"   # current stable as of 2026-10-24 per hub.docker.com/r/tailscale/tailscale/tags - re-check before deploying if this sits unreleased for a while
   hostname: "itl-cluster-gateway"
+  # The pod runs with hostNetwork (NAT traversal, see templates/subnet-router.yaml), so tailscaled
+  # creates tailscale0 (MTU 1280) in the NODE's network namespace. It is kept on one node by
+  # preference (not a hard pin, so it can still move if that node is down): on 2026-12-07 a helm
+  # upgrade rescheduled it from itl-w01 to itl-w02, and during that time the SPIRE agent on
+  # itl-w02 (hostNetwork too) failed its TLS handshake to the SPIRE server; it recovered once the
+  # pod left. Not proven to be the cause: with the pod back on itl-w01 the same test passes.
+  # Empty = let the scheduler choose.
+  preferredNode: itl-w01
   # Secret must contain a Headscale preauth key (headscale preauthkeys
   # create --user <id> --reusable --expiration <duration>) - this is a
   # headless pod, can't do an interactive OIDC browser login like a real
@@ -130,7 +138,7 @@ subnetRouter:
   advertiseRoutes:
     - "10.244.0.0/16"   # pods
     - "10.97.0.0/16"    # services, incl. the apiserver ClusterIP
-    - "10.99.100.0/29"  # nodes - kubectl + Talos API
+    - "10.99.100.0/24"  # nodes - kubectl + Talos API
     - "10.99.99.0/24"   # MetalLB vlan99 pool
     - "10.99.1.0/24"
     - "10.99.2.0/24"
