@@ -36,7 +36,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: ca-key-compat
-          image: alpine/k8s:1.37.1   # matches this cluster's actual server version (kubectl version), confirmed 2026-10-30
+          image: alpine/k8s:1.37.3   # matches this cluster's actual server version (kubectl version), confirmed 2026-10-30
           command: ["/bin/sh", "-c"]
           # ROOT_CRT comes in as an env var (below), not a heredoc in this script: a heredoc's
           # closing delimiter can't tolerate the leading whitespace a YAML block scalar forces on
