@@ -1,0 +1,28 @@
+# This chart never generates a root or subordinate CA private key, and never stores one as a
+# Kubernetes Secret it creates - that is the entire point of this template. The root lives
+# offline (air-gapped, outside this cluster, outside Helm) and signs the subordinate's CSR
+# through a manual ceremony documented in docs/1-overview/1.6-offline-root.md. Only the RESULT of
+# that ceremony - the subordinate's own certificate (chained to the root) plus the subordinate's
+# own private key - is ever imported into this cluster, as a plain `kubernetes.io/tls` Secret
+# created out-of-band (kubectl/External Secrets/sealed-secrets - never by this chart). This
+# template only references that Secret by name; it has no Certificate resource of its own to
+# create one, unlike every intermediate below it.
+#
+# Deliberately no `lookup`-based guard here for a missing Secret: `lookup` can't tell "no live
+# cluster" (every `helm template`/`helm lint` run, with no Secret visible either way) apart from
+# "genuinely absent", so a fail-on-absence check would also break offline rendering and CI. If
+# the Secret isn't there yet, this ClusterIssuer simply reports NotReady - `kubectl describe
+# clusterissuer {{ .Values.subordinate.issuerName }}` names the missing Secret directly; see
+# docs/1-overview/1.6-offline-root.md for the ceremony that creates it.
+---
+# Backed by the externally-provided Secret above, not a Certificate this chart owns. Anything
+# requesting a certificate through this issuer gets one signed by the subordinate - which the
+# root, offline, signed in turn. Used by exactly the intermediates below; nothing outside this
+# chart should reference it directly, same convention as the old root issuer.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .Values.subordinate.issuerName | quote }}
+spec:
+  ca:
+    secretName: {{ .Values.subordinate.secretName | quote }}

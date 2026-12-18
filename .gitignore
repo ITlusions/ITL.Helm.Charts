@@ -8,3 +8,8 @@ __pycache__/
 .ruff_cache/
 .venv-docs/
 site/
+
+# Key material must never be committed
+**/pki-output/
+*.key
+*.passphrase

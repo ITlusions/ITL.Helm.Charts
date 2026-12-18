@@ -1,0 +1,30 @@
+apiVersion: v2
+name: itlusions-certmanager-ca
+description: >-
+  A three-tier internal CA (offline root + online subordinate + purpose-specific intermediates)
+  for the ITL Talos cluster, issued through cert-manager - NOT a wrapper around cert-manager
+  itself (that's installed separately; this chart only declares Issuer/Certificate CRs that use
+  it). Exists to give workloads a stable, cert-manager-managed CA for classic CN-based mTLS (CNPG
+  client-cert auth, in particular) without the ad-hoc "wait for the consumer to generate its own
+  CA, then combine it with something else" dance that approach needed before this existed, and
+  without the root's private key ever living in the cluster - see
+  docs/1-overview/1.1-architecture.md and docs/1-overview/1.6-offline-root.md for why.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  # Optional - gated by trustManager.enabled in values.yaml, default off.
+  # Fans a PUBLIC CA trust bundle (no private key) out to many namespaces
+  # automatically, via its own Bundle CRD - a different tool for a different
+  # job than this chart's own ca-key-compat Job / a consumer's sync-ca Job,
+  # both of which exist specifically because CNPG's clientCASecret needs a
+  # private key alongside the cert. See docs/1-overview/1.5-trust-manager.md.
+  #
+  # Pinned to the exact version installed live (ad-hoc, 2026-11-01) via
+  # `helm install trust-manager jetstack/trust-manager`, so declaring this
+  # dependency and running `helm dependency update` does not silently
+  # upgrade what's already running.
+  - name: trust-manager
+    version: "v0.26.0"
+    repository: "https://charts.jetstack.io"
+    condition: trustManager.enabled

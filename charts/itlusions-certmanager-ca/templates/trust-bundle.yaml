@@ -1,0 +1,29 @@
+{{- if .Values.trustBundle.enabled }}
+{{- if not (regexMatch "(?m)^-----BEGIN CERTIFICATE-----$" (.Values.root.certificatePEM | default "")) }}
+{{- fail "trustBundle.enabled needs root.certificatePEM to hold the offline root's public certificate" }}
+{{- end }}
+# One public trust bundle for the whole organization chain: the offline root plus the sub-root
+# (public certificates only, no key material), fanned out by trust-manager as a ConfigMap with key
+# ca.crt into the target namespaces. Workloads mount it to trust everything issued under this
+# hierarchy (intermediates, SPIRE, database certificates). Needs trust-manager and its Bundle CRD
+# (installed separately or via trustManager.enabled); see docs/1-overview/1.5-trust-manager.md.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: {{ .Values.trustBundle.name | quote }}
+spec:
+  sources:
+    - inLine: |
+        {{- .Values.root.certificatePEM | trim | nindent 8 }}
+    {{- if (trim (.Values.subroot.certificatePEM | default "")) }}
+    - inLine: |
+        {{- .Values.subroot.certificatePEM | trim | nindent 8 }}
+    {{- end }}
+  target:
+    configMap:
+      key: ca.crt
+    {{- with .Values.trustBundle.namespaceSelector }}
+    namespaceSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

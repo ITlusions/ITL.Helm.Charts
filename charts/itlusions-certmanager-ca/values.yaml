@@ -1,0 +1,187 @@
+# Root CA - the ultimate trust anchor. This chart never generates or stores its private key:
+# the root lives entirely offline (air-gapped, outside this cluster), and signs the subordinate
+# below through a manual ceremony (see docs/1-overview/1.6-offline-root.md). Only its PUBLIC
+# certificate is needed here, for chain-building (ca-key-compat-job) and for any trust-manager
+# Bundle an operator applies - safe to commit, since it carries no key material.
+root:
+  certificatePEM: |
+    -----BEGIN CERTIFICATE-----
+    MIIBvjCCAWSgAwIBAgIUGJvtDupaiGpcW0IaWeLYY0YGPK4wCgYIKoZIzj0EAwIw
+    PTESMBAGA1UECgwJSVRsdXNpb25zMQswCQYDVQQGEwJOTDEaMBgGA1UEAwwRSVRs
+    dXNpb25zIFJvb3QgQ0EwHhcNMjYxMjA2MDA0MjI1WhcNMzYxMjAzMDA0MjI1WjA9
+    MRIwEAYDVQQKDAlJVGx1c2lvbnMxCzAJBgNVBAYTAk5MMRowGAYDVQQDDBFJVGx1
+    c2lvbnMgUm9vdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABP0ElcMygxge
+    z35uHNNM40Y0eAWvW3N61SUFXF/WPeMInyLjuCAsX75ExSfAKF/uCXb9pXb9zWwN
+    r+pZiqBOjOWjQjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgGGMB0G
+    A1UdDgQWBBS4hyRhrcFIsGcO66KzEnYwtNwLNDAKBggqhkjOPQQDAgNIADBFAiAQ
+    19ToasNs/N3Mtcd2FaDVaGVV3Fs8W8mJNI0LUnoaSAIhALRzIH8k1p/ydvcKeZYz
+    GKpcGjH8jXRWzIRboSJWngVE
+    -----END CERTIFICATE-----
+
+# The one CA layer below the offline root whose key DOES live in this cluster, as a Secret this
+# chart does not create. Generate its keypair and CSR, get the CSR signed offline by the root,
+# then import the result (subordinate certificate, chained to the root, plus the subordinate's
+# own private key) as a plain `kubernetes.io/tls` Secret under this name - see
+# docs/1-overview/1.6-offline-root.md for the exact steps. This chart only references it; the
+# subordinate-ca.yaml template fails fast if the Secret doesn't exist yet.
+subordinate:
+  secretName: itl-subordinate-ca
+  issuerName: itl-subordinate-ca-issuer   # signs every intermediate below; nothing outside this chart should reference it directly
+
+# One or more intermediates, all signed by the same subordinate, each scoped to a purpose - not one
+# shared intermediate for everything. Separates trust boundaries: rotating or revoking the
+# database-client intermediate (say, after a leaked key) never requires touching anything that
+# trusts the workload intermediate instead, and vice versa. Shorter-lived than the root so each
+# can be rotated without re-establishing trust in the root itself everywhere.
+#
+# Add a new entry here for a new purpose rather than reusing an existing one across unrelated
+# trust boundaries - that's the entire reason this is a list and not a single block.
+intermediates:
+  - name: database-client
+    commonName: "ITlusions Database Client CA"
+    organization: ["ITlusions"]
+    country: ["NL"]
+    duration: 43800h    # 5 years
+    secretName: itl-database-client-ca
+    issuerName: itl-database-client-ca-issuer   # what a CNPG Cluster's own Certificate resources reference
+
+  - name: workload
+    commonName: "ITlusions Workload CA"
+    organization: ["ITlusions"]
+    country: ["NL"]
+    duration: 43800h    # 5 years
+    secretName: itl-workload-ca
+    issuerName: itl-workload-ca-issuer   # for general workload-to-workload mTLS, not CNPG-specific
+
+  - name: spire
+    commonName: "ITlusions SPIRE Upstream CA"
+    organization: ["ITlusions"]
+    country: ["NL"]
+    duration: 43800h    # 5 years
+    secretName: itl-spire-upstream-ca
+    # SPIRE's own server (ITL.Identity.Spire, upstreamAuthority.certManager) requests ITS OWN
+    # intermediate signed by this issuer - a separate trust boundary from database-client and
+    # workload above, deliberately: SPIRE's root is the thing every SVID in the whole trust
+    # domain ultimately chains to, so it gets its own dedicated intermediate, never shared with
+    # anything else this CA signs.
+    issuerName: itl-spire-upstream-ca-issuer
+
+  - name: package-signing
+    commonName: "ITlusions Package Signing CA"
+    organization: ["ITlusions"]
+    country: ["NL"]
+    duration: 43800h    # 5 years
+    secretName: itl-package-signing-ca
+    # Deliberately NOT the workload or database-client intermediate: this signs released
+    # packages (a code-provenance trust boundary), not workload mTLS identity or DB client
+    # auth - rotating/revoking this key must never require re-trusting either of those. The
+    # leaf code-signing certificate itself is requested by ITL.Forgejo (where the signing job
+    # runs), not by this chart.
+    issuerName: itl-package-signing-ca-issuer
+
+  - name: image-signing
+    commonName: "ITlusions Image Signing CA"
+    organization: ["ITlusions"]
+    country: ["NL"]
+    duration: 43800h    # 5 years
+    secretName: itl-image-signing-ca
+    # Separate from package-signing above: container images (verified in-cluster by Kyverno's
+    # ImageValidatingPolicy, Audit-only - see ITL.Kyverno) use different signing tooling and a
+    # different trust boundary than released Python wheels. Rotating this key must never
+    # require re-trusting the package-signing chain, or vice versa.
+    issuerName: itl-image-signing-ca-issuer
+
+# The sub-root between the offline root and the subordinate (public certificate only). Used for the
+# trust bundle below so path building works without every consumer having to fetch it separately.
+subroot:
+  certificatePEM: |
+    -----BEGIN CERTIFICATE-----
+    MIIB5jCCAYygAwIBAgIUMWwxUKyNIZiGwd1wYyxN81ziWPYwCgYIKoZIzj0EAwIw
+    PTESMBAGA1UECgwJSVRsdXNpb25zMQswCQYDVQQGEwJOTDEaMBgGA1UEAwwRSVRs
+    dXNpb25zIFJvb3QgQ0EwHhcNMjYxMjA2MDA0MjI1WhcNMzYxMjAzMDA0MjI1WjBB
+    MRIwEAYDVQQKDAlJVGx1c2lvbnMxCzAJBgNVBAYTAk5MMR4wHAYDVQQDDBVJVGx1
+    c2lvbnMgU3ViLXJvb3QgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQa2ORF
+    L21jf0DWJbfSZHhRMbCoCA2BHkWOEGWNfyJ/d9vaXvrHG7NMGSNHvp3yp+NV0Km2
+    ydiZqwAMX/4mry8co2YwZDASBgNVHRMBAf8ECDAGAQH/AgEDMA4GA1UdDwEB/wQE
+    AwIBhjAdBgNVHQ4EFgQUKL+BXbLpw6hSH2DleVbA+bVnG0YwHwYDVR0jBBgwFoAU
+    uIckYa3BSLBnDuuisxJ2MLTcCzQwCgYIKoZIzj0EAwIDSAAwRQIgVrSuF0CLdoPt
+    d9GF0VzYKpn9KRrmxpwojX2ph0tdhj4CIQDgOgSyZmDXDZpK2dqJzQO0iKrA1MlB
+    pi+cDeE82WVyPQ==
+    -----END CERTIFICATE-----
+
+# One ConfigMap `ca.crt` with root + sub-root, in every namespace (or only those matched by
+# namespaceSelector), via trust-manager's Bundle. Needs trust-manager and its CRDs.
+trustBundle:
+  enabled: true
+  name: itl-ca-bundle
+  namespaceSelector: {}   # empty = every namespace; e.g. { matchLabels: { itl.io/trust-bundle: "true" } }
+
+# Optional: cert-manager's trust-manager, for fanning a PUBLIC CA trust
+# bundle (the root's certificatePEM above as an inLine source, plus e.g.
+# itl-spire-upstream-ca - no private key involved) out to many namespaces
+# automatically via its own Bundle CRD. NOT the right
+# tool for a clientCASecret-style secret that carries a key alongside the
+# cert (itl-database-client-ca, for instance) - that needs a consumer's own
+# narrow sync-ca Job instead (see ITL.Identity.Spire/examples/svid-toggle-demo
+# or ITL.Openproject.fork's templates/database-client-ca-sync-job.yaml for
+# that pattern). Full reasoning in docs/1-overview/1.5-trust-manager.md.
+#
+# OFF by default. Installed live via a plain `helm install trust-manager
+# jetstack/trust-manager` on 2026-11-01 as an ad-hoc fix during an incident;
+# formalized here afterwards so a fresh `helm install` of THIS chart brings
+# it up the same way, scoped the same way, with no undocumented out-of-band
+# step - the exact gap that made that incident take hours to even diagnose.
+trustManager:
+  enabled: false
+
+trust-manager:
+  secretTargets:
+    enabled: true
+    # Secret targets this install may WRITE (patch/delete) within its scope
+    # below - read access to every Secret in that scope is granted
+    # regardless (trust-manager's own design, not something this chart
+    # narrows further). Add a new consumer's target Secret name here when it
+    # adopts a Bundle; nothing else needs to change for its RBAC to cover it.
+    authorizedSecrets:
+      - openproject-db-combined-client-ca
+      - itl-db-combined-client-ca
+  app:
+    trust:
+      # Where the actual source CAs live (itl-subordinate-ca, itl-spire-upstream-ca,
+      # itl-database-client-ca, itl-workload-ca - the subordinate is imported
+      # out-of-band, the rest are created by this chart, all in this chart's
+      # own release namespace). The root itself has no Secret here at all -
+      # a Bundle sourcing the root uses root.certificatePEM as an inLine
+      # source instead, see docs/1-overview/1.6-offline-root.md.
+      namespace: cert-manager
+    # Namespaces trust-manager may write target Secrets/ConfigMaps into.
+    # Add a namespace here when a new consumer in it adopts a Bundle - this
+    # list, plus app.trust.namespace above, is what trust-manager's own read
+    # access is scoped to as well (see jetstack/trust-manager's own
+    # secretTargets.authorizedSecrets comment: without app.targetNamespaces
+    # set, read access would default to cluster-wide instead).
+    targetNamespaces:
+      - forgejo
+      - itl-keycloak
+      - itl-spire
+      - matrix
+      - matrix-auth
+      - nextcloud
+      - openproject-lab
+      - svid-demo
+
+# Keeps a ConfigMap's ca.crt in sync with an external organization's own WebFinger-advertised
+# CA certificate - see files/sync_external_trust.py's own docstring. Empty by default: this
+# chart does nothing extra unless an entry is added. Each entry is independent and scoped to
+# its own target namespace/ConfigMap, matching intermediates' own one-thing-per-trust-boundary
+# precedent above - never a shared ConfigMap pooling every external org's CA together.
+#
+# externalTrustSources:
+#   - name: some-partner
+#     domain: partner-org.com                              # WebFinger-authoritative domain
+#     identifier: trust                                    # -> acct:trust@partner-org.com
+#     caCertRel: https://partner-org.com/rel/ca-cert        # their own rel, not necessarily ours
+#     targetConfigMapName: some-partner-ca
+#     targetNamespace: cert-manager                         # defaults to this release's namespace
+#     schedule: "17 4 * * *"                                # defaults to once daily
+externalTrustSources: []
