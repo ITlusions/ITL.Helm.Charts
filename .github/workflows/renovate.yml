@@ -26,4 +26,4 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           LOG_LEVEL: debug
           # Authenticated Docker Hub lookups avoid the anonymous rate limit that blocks release timestamps.
-          RENOVATE_HOST_RULES: '[{"matchHost":"docker.io","hostType":"docker","username":"nweistra","password":"${{ secrets.RENOVATE_DOCKERHUB_TOKEN }}"}]'
+          RENOVATE_HOST_RULES: '[{"matchHost":"docker.io","hostType":"docker","username":"nweistra","password":"${{ secrets.RENOVATE_DOCKERHUB_TOKEN }}"},{"matchHost":"hub.docker.com","hostType":"docker","username":"nweistra","password":"${{ secrets.RENOVATE_DOCKERHUB_TOKEN }}"}]'
