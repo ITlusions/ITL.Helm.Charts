@@ -57,5 +57,35 @@
       ],
       "automerge": false
     }
+  ],
+  "customManagers": [
+    {
+      "description": "Image repository and tag pairs in Helm values files (headscale, headplane, keycloak-config-cli, alpine/k8s)",
+      "customType": "regex",
+      "fileMatch": ["^charts/[^/]+/values[^/]*\\.yaml$"],
+      "matchStrings": [
+        "repository:[ \\t]*(?<depName>[^\\s]+)\\s*\\n[ \\t]*tag:[ \\t]*\"?(?<currentValue>[^\"\\s#]+)\"?"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Inline image references in values files (for example postgres:18)",
+      "customType": "regex",
+      "fileMatch": ["^charts/[^/]+/values[^/]*\\.yaml$"],
+      "matchStrings": [
+        "image:[ \\t]+\"?(?<depName>[^\\s:\"{]+):(?<currentValue>[^\\s\"@]+)(@(?<currentDigest>sha256:[a-f0-9]+))?"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Hardcoded images in chart templates, including the default image in a template function",
+      "customType": "regex",
+      "fileMatch": ["^charts/[^/]+/templates/.+\\.yaml$"],
+      "matchStrings": [
+        "image:[ \\t]+\"?(?<depName>[^\\s:\"{]+):(?<currentValue>[^\\s\"@]+)(@(?<currentDigest>sha256:[a-f0-9]+))?",
+        "default[ \\t]+\"(?!https?://)(?<depName>[^\\s:\"]+):(?<currentValue>[^\\s\"]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    }
   ]
 }
