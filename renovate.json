@@ -16,7 +16,8 @@
     "site/**",
     ".scratch/**",
     ".venv-docs/**",
-    "charts/*/charts/**"
+    "charts/*/charts/**",
+    ".github/workflows/**"
   ],
   "vulnerabilityAlerts": {
     "labels": ["security"],
