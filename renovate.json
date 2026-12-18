@@ -33,6 +33,12 @@
       "groupName": "helm dependencies"
     },
     {
+      "description": "All patch and minor updates in one PR, so one merge does not invalidate the others. CRD charts stay separate.",
+      "matchUpdateTypes": ["patch", "minor"],
+      "excludePackageNames": ["cert-manager", "trust-manager", "metallb"],
+      "groupName": "patch and minor updates"
+    },
+    {
       "description": "Majors: manual approval on the dependency dashboard, never automerge",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true,
