@@ -2,7 +2,7 @@ namespace:
   create: true
   name: itlusions-headscale
 image:
-  repository: headscale/headscale
+  repository: ghcr.io/juanfont/headscale
   tag: v0.29.5
 serverUrl: https://headscale.itlusions.com
 internalSubnet: 100.64.0.0/10
