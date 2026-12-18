@@ -5,6 +5,7 @@
   "baseBranches": ["develop"],
   "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "platformAutomerge": true,
   "dependencyDashboard": true,
   "prConcurrentLimit": 10,
