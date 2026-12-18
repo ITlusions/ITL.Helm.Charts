@@ -2,6 +2,11 @@ name: Renovate
 
 on:
   workflow_dispatch:
+    inputs:
+      immediate:
+        description: "Create PRs now, ignoring the Monday schedule in renovate.json"
+        type: boolean
+        default: false
   schedule:
     - cron: "0 3 * * *"
 
@@ -22,3 +27,5 @@ jobs:
         env:
           RENOVATE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # A manual run with immediate=true overrides the schedule. Scheduled runs keep renovate.json.
+          RENOVATE_SCHEDULE: ${{ inputs.immediate && '["at any time"]' || '["before 6am on monday"]' }}
