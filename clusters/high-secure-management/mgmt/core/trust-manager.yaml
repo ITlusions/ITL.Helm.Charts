@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trust-manager
+  namespace: argocd
+  labels:
+    itl.zone: high-secure-management
+    itl.cluster: mgmt
+    itl.layer: core
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ITlusions/ITL.Helm.Charts.git
+    targetRevision: main
+    path: charts/itlusions-trust-manager
+    helm:
+      releaseName: trust-manager
+  destination:
+    name: in-cluster
+    namespace: cert-manager
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
