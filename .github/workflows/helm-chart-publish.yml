@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       charts: ${{ steps.changed.outputs.charts }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
 
     steps:
       - name: Check out repository
@@ -52,21 +53,29 @@ jobs:
         id: changed
         run: chart-pipeline changed --base HEAD~1
 
+      - name: Build publish matrix
+        id: matrix
+        env:
+          CHARTS: ${{ steps.changed.outputs.charts }}
+        run: |
+          matrix=$(jq -c 'map({path: ., name: (split("/") | last)})' <<< "$CHARTS")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   publish:
-    name: Publish ${{ matrix.chart }}
+    name: Publish ${{ matrix.chart.path }}
     needs: detect
     if: needs.detect.outputs.charts != '[]'
     strategy:
       fail-fast: false
       matrix:
-        chart: ${{ fromJSON(needs.detect.outputs.charts) }}
+        chart: ${{ fromJSON(needs.detect.outputs.matrix) }}
     uses: ITlusions/ITL.Github/.github/workflows/_managed-helm-publish.yml@latest
     with:
       commit-sha: ${{ github.event.workflow_run.head_sha }}
-      chart-path: ${{ matrix.chart }}
+      chart-path: ${{ matrix.chart.path }}
       environment: "production"
       ci-workflow-name: "Helm Chart CI"
-      artifact-name: helm-chart-${{ matrix.chart }}-basic-1.36.4
+      artifact-name: helm-chart-${{ matrix.chart.name }}-basic-1.36.4
     secrets: inherit
     permissions:
       contents: write
