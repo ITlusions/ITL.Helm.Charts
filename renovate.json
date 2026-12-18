@@ -3,8 +3,9 @@
   "extends": ["config:recommended"],
   "timezone": "Europe/Amsterdam",
   "baseBranches": ["develop"],
-  "schedule": ["before 6am on monday"],
+  "schedule": ["at any time"],
   "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "platformAutomerge": true,
   "dependencyDashboard": true,
   "prConcurrentLimit": 10,
@@ -15,7 +16,8 @@
     "site/**",
     ".scratch/**",
     ".venv-docs/**",
-    "charts/*/charts/**"
+    "charts/*/charts/**",
+    ".github/workflows/**"
   ],
   "vulnerabilityAlerts": {
     "labels": ["security"],
@@ -32,6 +34,12 @@
       "description": "Group Helm chart dependency bumps into one PR per week",
       "matchManagers": ["helmv3"],
       "groupName": "helm dependencies"
+    },
+    {
+      "description": "All patch and minor updates in one PR, so one merge does not invalidate the others. CRD charts stay separate.",
+      "matchUpdateTypes": ["patch", "minor"],
+      "excludePackageNames": ["cert-manager", "trust-manager", "metallb"],
+      "groupName": "patch and minor updates"
     },
     {
       "description": "Majors: manual approval on the dependency dashboard, never automerge",
