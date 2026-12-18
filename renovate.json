@@ -83,7 +83,7 @@
       "fileMatch": ["^charts/[^/]+/templates/.+\\.yaml$"],
       "matchStrings": [
         "image:[ \\t]+\"?(?<depName>[^\\s:\"{]+):(?<currentValue>[^\\s\"@]+)(@(?<currentDigest>sha256:[a-f0-9]+))?",
-        "default[ \\t]+\"(?!https?://)(?<depName>[^\\s:\"]+):(?<currentValue>[^\\s\"]+)\""
+        "default[ \\t]+\"(?<depName>[^\\s:\"/]+(/[^\\s:\"]+)*):(?<currentValue>[^\\s\"/][^\\s\"]*)\""
       ],
       "datasourceTemplate": "docker"
     }
