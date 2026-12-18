@@ -3,6 +3,9 @@
   "extends": ["config:recommended"],
   "timezone": "Europe/Amsterdam",
   "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "platformAutomerge": true,
+  "dependencyDashboard": true,
   "prConcurrentLimit": 10,
   "prHourlyLimit": 2,
   "ignorePaths": [
@@ -13,6 +16,11 @@
     ".venv-docs/**",
     "charts/*/charts/**"
   ],
+  "vulnerabilityAlerts": {
+    "labels": ["security"],
+    "schedule": ["at any time"],
+    "automerge": false
+  },
   "packageRules": [
     {
       "description": "Group GitHub Actions bumps into one PR per week",
@@ -23,6 +31,31 @@
       "description": "Group Helm chart dependency bumps into one PR per week",
       "matchManagers": ["helmv3"],
       "groupName": "helm dependencies"
+    },
+    {
+      "description": "Majors: manual approval on the dependency dashboard, never automerge",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Patch and minor: automerge once CI is green",
+      "matchUpdateTypes": ["patch", "minor"],
+      "automerge": true
+    },
+    {
+      "description": "Digest pins: automerge once CI is green",
+      "matchUpdateTypes": ["digest"],
+      "automerge": true
+    },
+    {
+      "description": "Charts that ship CRDs: human check, overrides the automerge rules above",
+      "matchPackageNames": [
+        "cert-manager",
+        "trust-manager",
+        "metallb"
+      ],
+      "automerge": false
     }
   ]
 }
