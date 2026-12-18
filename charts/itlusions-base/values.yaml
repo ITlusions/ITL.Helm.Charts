@@ -1,0 +1,12 @@
+# Base cascade settings. The zones are passed in by the installer (itl-mgmt-bootstrap) as .Values.zones.
+
+cascade:
+  # The GitOps repository that holds the per-cluster paths: clusters/<zone>/<cluster>/{core,apps}.
+  repoURL: "https://github.com/ITlusions/ITL.Helm.Charts.git"
+  targetRevision: main
+  # Sync waves: core (CNI, ingress, cert handling) lands before apps that depend on it.
+  waves:
+    core: 0
+    apps: 10
+
+zones: {}

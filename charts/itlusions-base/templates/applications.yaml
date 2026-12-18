@@ -1,0 +1,39 @@
+{{- $root := . }}
+{{- range $zoneName, $zone := .Values.zones }}
+{{- range $zone.clusters }}
+{{- $clusterName := .name }}
+{{- $destination := printf "%s-%s" $zoneName $clusterName }}
+{{- if eq .type "management" }}
+{{- $destination = "in-cluster" }}
+{{- end }}
+{{- /* Strict zones sync by hand. Every other zone syncs automatically. */}}
+{{- $syncPolicy := dict }}
+{{- if ne $zone.isolation "strict" }}
+{{- $syncPolicy = dict "automated" (dict "prune" true "selfHeal" true) }}
+{{- end }}
+{{- range $layer, $wave := $root.Values.cascade.waves }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ printf "%s-%s-%s" $layer $zoneName $clusterName }}
+  namespace: argocd
+  labels:
+    itl.zone: {{ $zoneName | quote }}
+    itl.cluster: {{ $clusterName | quote }}
+    itl.layer: {{ $layer | quote }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $wave | quote }}
+spec:
+  project: default
+  source:
+    repoURL: {{ $root.Values.cascade.repoURL | quote }}
+    targetRevision: {{ $root.Values.cascade.targetRevision | quote }}
+    path: {{ printf "clusters/%s/%s/%s" $zoneName $clusterName $layer }}
+  destination:
+    name: {{ $destination | quote }}
+    namespace: argocd
+  syncPolicy: {{- toYaml $syncPolicy | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
