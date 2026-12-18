@@ -3,7 +3,7 @@
   "extends": ["config:recommended"],
   "timezone": "Europe/Amsterdam",
   "baseBranches": ["develop"],
-  "schedule": ["before 6am on monday"],
+  "schedule": ["at any time"],
   "minimumReleaseAge": "7 days",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "platformAutomerge": true,

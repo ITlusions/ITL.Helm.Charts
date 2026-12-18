@@ -2,13 +2,9 @@ name: Renovate
 
 on:
   workflow_dispatch:
-    inputs:
-      immediate:
-        description: "Create PRs now, ignoring the Monday schedule in renovate.json"
-        type: boolean
-        default: false
   schedule:
-    - cron: "0 3 * * *"
+    # Monday 03:00 UTC. renovate.json has no schedule of its own, so the cron is the only window.
+    - cron: "0 3 * * 1"
 
 concurrency:
   group: renovate
@@ -31,5 +27,3 @@ jobs:
           LOG_LEVEL: debug
           # Authenticated Docker Hub lookups avoid the anonymous rate limit that blocks release timestamps.
           RENOVATE_HOST_RULES: '[{"matchHost":"docker.io","hostType":"docker","username":"nweistra","password":"${{ secrets.RENOVATE_DOCKERHUB_TOKEN }}"}]'
-          # A manual run with immediate=true overrides the schedule. Scheduled runs keep the Monday window from renovate.json.
-          RENOVATE_SCHEDULE: ${{ inputs.immediate && 'at any time' || 'before 6am on monday' }}
