@@ -1,0 +1,6 @@
+zones:
+  high-secure-management:
+    isolation: strict
+    clusters:
+      - name: mgmt
+        type: management

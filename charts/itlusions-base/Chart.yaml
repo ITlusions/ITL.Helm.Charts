@@ -1,0 +1,7 @@
+apiVersion: v2
+name: itlusions-base
+icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+description: Base cascade from the management cluster to every zone cluster. Renders one Argo CD Application per zone cluster and layer.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
