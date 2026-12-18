@@ -11,3 +11,13 @@ points at `clusters/<zone>/<cluster>/<layer>` in the GitOps repository set in `c
 ```bash
 helm template base charts/itlusions-base -f charts/itlusions-base/examples/minimal.yaml
 ```
+
+## Install
+
+The chart is published as an OCI artifact:
+
+```bash
+helm install base oci://ghcr.io/itlusions/itlusions-base --version 0.1.1 -n argocd -f zones.yaml
+```
+
+`itl-mgmt-bootstrap` in `ITL.Pulumi.Iac` installs it this way and passes the zone list as values.
