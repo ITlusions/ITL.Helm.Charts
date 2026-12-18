@@ -86,7 +86,7 @@ spec:
           restartPolicy: Never
           initContainers:
             - name: kubectl-bin
-              image: alpine/kubectl:1.37.1@sha256:a5d0fbecab3f7b6c2ab7398f1daa73a3e0ed6ece18556d21698233e9e3759cc7
+              image: alpine/kubectl:1.37.3@sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d
               command: ["sh", "-c", "cp /usr/local/bin/kubectl /shared/kubectl"]
               volumeMounts:
                 - name: shared
