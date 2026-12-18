@@ -4,7 +4,7 @@ namespace:
 
 image:
   repository: ghcr.io/tale/headplane
-  tag: "0.8.2"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
+  tag: "0.8.3"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
 
 # Headplane is een beheerinterface: alleen bereikbaar vanaf de bron-CIDR's in
 # adminAllowedCIDRs. Leeg betekent: alles geweigerd.

@@ -4,7 +4,7 @@ namespace:
 
 image:
   repository: headscale/headscale
-  tag: "v0.29.5"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
+  tag: "v0.29.8"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
 
 # Publieke hostnaam waarop apparaten en de OIDC-loginflow verbinden.
 # Headscale spreekt HTTP(S) en wordt via de Envoy Gateway ontsloten.
@@ -87,7 +87,7 @@ subnetRouter:
   enabled: false
   image:
     repository: tailscale/tailscale
-    tag: "v1.104.2"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
+    tag: "v1.106.4"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
   hostname: "itlusions-cluster-gateway"
   # Secret moet een Headscale-preauth-key bevatten (sleutel authkey).
   authKeySecretRef:
