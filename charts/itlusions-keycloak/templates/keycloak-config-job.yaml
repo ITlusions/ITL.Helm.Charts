@@ -3,7 +3,7 @@
 {{- $standardAdminSecret := .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" $crName) }}
 {{- $breakglassSecret := .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" $crName) }}
 {{- $kccliSecret := .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" $crName) }}
-{{- $kcUrl := printf "https://%s-service.%s.svc:8543" $crName .Release.Namespace }}
+{{- $kcUrl := printf "https://%s" .Values.keycloak.hostname.hostname }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -12,8 +12,6 @@ spec:
     kind: ClusterIssuer
   dnsNames:
     - {{ .Values.keycloak.hostname.hostname }}
-    # In-cluster name the config Job logs in through (see keycloak-config-job.yaml).
-    - {{ include "itl.keycloak.tenants.crName" . }}-service.{{ .Release.Namespace }}.svc
 {{- range .Values.certificate.additionalDnsNames }}
     - {{ . }}
 {{- end }}
