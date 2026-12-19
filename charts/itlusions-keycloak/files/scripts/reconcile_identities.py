@@ -70,6 +70,15 @@ class KeycloakClient:
             }
         )
 
+    def login_client_credentials(self, client_id, client_secret):
+        self.token = self._fetch_token(
+            {
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": client_secret,
+            }
+        )
+
     def _fetch_token(self, form):
         url = f"{self.base_url}/realms/master/protocol/openid-connect/token"
         data = "&".join(f"{k}={urllib.parse.quote(str(v))}" for k, v in form.items()).encode()
@@ -114,19 +123,24 @@ def id_from_location(location):
     return location.rstrip("/").rsplit("/", 1)[-1] if location else None
 
 
+ADMIN_SERVICE_CLIENT_ID = "itl-keycloak-admin-service"
+
+
 def authenticate(kc):
-    """Returns the identity we authenticated as ("standard-admin" or
-    "initial-admin"), or None if neither credential works."""
-    admin_user, admin_pass = read_shared("admin-user"), read_shared("admin-pass")
-    if admin_user:
+    """Authenticates against the Admin REST API with the admin-service client
+    (client credentials). No human admin password is used once that client exists.
+
+    Returns "admin-service", "initial-admin" (fresh install only), or None."""
+    service_secret = read_shared("admin-service-secret-current")
+    if service_secret:
         try:
-            kc.login_password(admin_user, admin_pass)
-            log.info("authenticated as the persistent standard-admin user (%s)", admin_user)
-            return "standard-admin"
+            kc.login_client_credentials(ADMIN_SERVICE_CLIENT_ID, service_secret)
+            log.info("authenticated via client credentials (%s)", ADMIN_SERVICE_CLIENT_ID)
+            return "admin-service"
         except KeycloakAuthError as exc:
-            log.warning("standard-admin login failed (%s) - will try initial-admin", exc)
-    else:
-        log.info("no standard-admin credentials found yet - will try initial-admin")
+            log.error("admin-service client login failed (%s)", exc)
+            return None
+    log.info("no admin-service client secret yet - fresh install, trying the one-time initial-admin")
 
     init_user, init_pass = read_shared("init-user"), read_shared("init-pass")
     if init_user:
@@ -436,7 +450,6 @@ def wait_for_keycloak(base_url, attempts=60, delay=5):
 
 def main():
     kc_url = os.environ["KC_URL"]
-    std_username = os.environ.get("STANDARD_ADMIN_USERNAME")
     bg_username = os.environ.get("BREAKGLASS_USERNAME")
     kccli_client_id = os.environ.get("KCCLI_CLIENT_ID")
 
@@ -449,16 +462,11 @@ def main():
     authed_as = authenticate(kc)
     if not authed_as:
         log.error(
-            "could not authenticate with either the standard-admin or the initial-admin "
-            "credentials. Both are invalid, or neither Secret exists yet. The initial-admin "
-            "bootstrap user self-disables in Keycloak once any other master-realm admin exists, "
-            "so it cannot be reused to recover from this - see this chart's README.md, "
-            "'Recovering admin access', for the one manual step needed."
+            "could not authenticate to the Admin API: the admin-service client secret is "
+            "missing or rejected. Check the <crName>-admin secret matches the client in Keycloak."
         )
         sys.exit(1)
 
-    if std_username:
-        ensure_standard_admin(kc, std_username, authed_as)
     if bg_username:
         ensure_breakglass(kc, bg_username)
 
