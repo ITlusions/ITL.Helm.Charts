@@ -189,6 +189,10 @@ spec:
             # authoritative set and deletes every other group in the realm. no-delete keeps it additive.
             - name: IMPORT_MANAGED_GROUP
               value: "no-delete"
+            # Same for identity providers: the realm file only declares spire-trust, and
+            # keycloak-config-cli would otherwise delete github and azure (managed outside this chart).
+            - name: IMPORT_MANAGED_IDENTITY_PROVIDERS
+              value: "no-delete"
           volumeMounts:
             - name: realm-config
               mountPath: /config
