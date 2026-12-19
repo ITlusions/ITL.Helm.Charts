@@ -136,11 +136,10 @@ keycloak:
     enabled:
       - client-admin-api:v2
 
-# Legacy single-instance PostgreSQL (templates/pg.yaml, Service postgres-db). Kept on by default so existing
-# tenants that point keycloak.db.host at postgres-db keep working. New deployments use the CNPG cluster
-# instead: set this to false and point keycloak.db.host at <crName>-pg-cluster-rw.
+# Legacy single-instance PostgreSQL (templates/pg.yaml, Service postgres-db). Off by default: all tenants
+# use the CNPG cluster, keycloak.db.host <crName>-pg-cluster-rw. Enable only to render the legacy resources.
 legacyPostgres:
-  enabled: true
+  enabled: false
 
 # Database Configuration
 database:
