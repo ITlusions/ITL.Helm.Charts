@@ -149,6 +149,10 @@ spec:
               rm -f /shared/truststore.p12
               "$KEYTOOL" -importcert -noprompt -alias itl-ca -file /tls-ca/ca.crt \
                 -keystore /shared/truststore.p12 -storetype PKCS12 -storepass changeit
+              # Also trust the JVM's public CAs, so the public hostname (Let's Encrypt) validates.
+              CACERTS=$(ls /usr/lib/jvm/*/lib/security/cacerts | head -1)
+              "$KEYTOOL" -importkeystore -noprompt -srckeystore "$CACERTS" -srcstorepass changeit \
+                -destkeystore /shared/truststore.p12 -deststoretype PKCS12 -deststorepass changeit
           volumeMounts:
             - name: shared
               mountPath: /shared
