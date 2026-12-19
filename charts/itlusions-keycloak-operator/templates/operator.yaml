@@ -379,13 +379,13 @@ spec:
             - name: RELATED_IMAGE_KEYCLOAK
               value: {{ .Values.keycloakImage | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKREALMIMPORTCONTROLLER_NAMESPACES
-              value: JOSDK_WATCH_CURRENT
+              value: {{ .Values.watchNamespaces | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKSAMLCLIENTCONTROLLER_NAMESPACES
-              value: JOSDK_WATCH_CURRENT
+              value: {{ .Values.watchNamespaces | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKCONTROLLER_NAMESPACES
-              value: JOSDK_WATCH_CURRENT
+              value: {{ .Values.watchNamespaces | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKOIDCCLIENTCONTROLLER_NAMESPACES
-              value: JOSDK_WATCH_CURRENT
+              value: {{ .Values.watchNamespaces | quote }}
           ports:
             - name: http
               containerPort: 8080

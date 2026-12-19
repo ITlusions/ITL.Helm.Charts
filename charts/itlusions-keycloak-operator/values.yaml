@@ -1,5 +1,8 @@
 # Namespace the operator and its cluster-scoped bindings live in. Must exist.
 namespace: keycloak-operator
+# Namespaces the operator reconciles Keycloak CRs in. JOSDK_WATCH_CURRENT would
+# limit it to its own namespace, which is not where the Keycloak CR lives.
+watchNamespaces: "itl-keycloak"
 
 # Keycloak operator. Cluster-wide: install in one release only.
 image:
