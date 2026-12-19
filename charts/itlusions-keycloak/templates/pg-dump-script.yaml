@@ -1,0 +1,11 @@
+{{- if and .Values.database.enabled .Values.database.dumpBackup.enabled }}
+# Backup logic for the pg-dump CronJob, mounted at /scripts.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+  namespace: {{ .Release.Namespace }}
+data:
+  pg_dump_backup.py: |
+{{ .Files.Get "files/pg-dump/pg_dump_backup.py" | nindent 4 }}
+{{- end }}

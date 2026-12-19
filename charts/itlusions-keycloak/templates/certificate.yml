@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-tls
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+spec:
+  secretName: {{ include "itl.keycloak.tenants.crName" . }}-tls
+  issuerRef:
+    name: letsencrypt-issuer
+    kind: ClusterIssuer
+  dnsNames:
+    - {{ .Values.keycloak.hostname.hostname }}
+    # In-cluster name the config Job logs in through (see keycloak-config-job.yaml).
+    - {{ include "itl.keycloak.tenants.crName" . }}-service.{{ .Release.Namespace }}.svc
+{{- range .Values.certificate.additionalDnsNames }}
+    - {{ . }}
+{{- end }}

@@ -1,0 +1,211 @@
+{{- if .Values.keycloakConfig.enabled }}
+{{- $crName := include "itl.keycloak.tenants.crName" . }}
+{{- $standardAdminSecret := .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" $crName) }}
+{{- $breakglassSecret := .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" $crName) }}
+{{- $kccliSecret := .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" $crName) }}
+{{- $kcUrl := printf "https://%s-service.%s.svc:8543" $crName .Release.Namespace }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-5"
+data:
+  itlusions-shared.yaml: |
+{{ .Files.Get "files/realm-config/itlusions-shared.yaml" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-config-scripts
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-5"
+data:
+  reconcile_identities.py: |
+{{ .Files.Get "files/scripts/reconcile_identities.py" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Fixed name on purpose: before-hook-creation then deletes the previous run's Job. A per-revision
+  # name left older Jobs alive, and they raced the newest one on the shared admin password.
+  name: keycloak-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      serviceAccountName: keycloak-config
+      restartPolicy: Never
+      initContainers:
+        # Step 1: kubectl-equipped - copy whatever credentials already exist into
+        # /shared for the Python reconciler. None of them is required to exist.
+        - name: read-bootstrap-creds
+          image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              if kubectl get secret "{{ $crName }}-admin" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $crName }}-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.client-secret}' | base64 -d > /shared/admin-service-secret-current
+              fi
+              if kubectl get secret "{{ $kccliSecret }}" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $kccliSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.client-secret}' | base64 -d > /shared/kccli-secret-current
+              fi
+              if kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.username}' | base64 -d > /shared/admin-user
+                kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.password}' | base64 -d > /shared/admin-pass
+              fi
+              if kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.username}' | base64 -d > /shared/init-user
+                kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.password}' | base64 -d > /shared/init-pass
+              fi
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+        # Step 2: Python against the Keycloak Admin REST API (no kcadm). Authenticates as the persistent
+        # standard admin, falls back to the one-time initial admin, and ensures the managed identities.
+        # The trust bundle (root first, then sub-root and subordinate) is trusted through SSL_CERT_FILE.
+        - name: reconcile-identities
+          image: "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+          command: ["python3", "/scripts/reconcile_identities.py"]
+          env:
+            - name: KC_URL
+              value: {{ $kcUrl | quote }}
+            - name: SSL_CERT_FILE
+              value: /tls-ca/ca.crt
+            {{- if .Values.keycloakConfig.standardAdmin.enabled }}
+            - name: STANDARD_ADMIN_USERNAME
+              value: {{ .Values.keycloakConfig.standardAdmin.username | quote }}
+            {{- end }}
+            {{- if .Values.keycloakConfig.breakglass.enabled }}
+            - name: BREAKGLASS_USERNAME
+              value: {{ .Values.keycloakConfig.breakglass.username | quote }}
+            {{- end }}
+            {{- if .Values.keycloakConfig.kccli.enabled }}
+            - name: KCCLI_CLIENT_ID
+              value: {{ .Values.keycloakConfig.kccli.clientId | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tls-ca
+              mountPath: /tls-ca
+              readOnly: true
+        # Step 3: kubectl-equipped - persist whatever step 2 produced.
+        - name: write-identity-secrets
+          image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              apply_secret() {
+                local name="$1"; shift
+                kubectl create secret generic "$name" -n {{ .Release.Namespace }} "$@" \
+                  --dry-run=client -o yaml | kubectl apply -f -
+              }
+              if [ -f /shared/out-standard-admin-user ]; then
+                apply_secret "{{ $standardAdminSecret }}" \
+                  --from-literal=username="$(cat /shared/out-standard-admin-user)" \
+                  --from-literal=password="$(cat /shared/out-standard-admin-pass)"
+              fi
+              if [ -f /shared/out-breakglass-user ]; then
+                apply_secret "{{ $breakglassSecret }}" \
+                  --from-literal=username="$(cat /shared/out-breakglass-user)" \
+                  --from-literal=password="$(cat /shared/out-breakglass-pass)"
+              fi
+              if [ -f /shared/out-admin-service-id ]; then
+                apply_secret "{{ $crName }}-admin" \
+                  --from-literal=client-id="$(cat /shared/out-admin-service-id)" \
+                  --from-literal=client-secret="$(cat /shared/out-admin-service-secret)"
+              fi
+              if [ -f /shared/out-kccli-id ]; then
+                apply_secret "{{ $kccliSecret }}" \
+                  --from-literal=client-id="$(cat /shared/out-kccli-id)" \
+                  --from-literal=client-secret="$(cat /shared/out-kccli-secret)"
+              fi
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+        # Step 4: truststore for the Java realm-config tool, built from the Keycloak CA with keytool.
+        - name: build-truststore
+          image: "{{ .Values.keycloak.image | default "quay.io/keycloak/keycloak:26.8.1" }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              KEYTOOL=$(ls /usr/lib/jvm/*/bin/keytool | head -1)
+              rm -f /shared/truststore.p12
+              "$KEYTOOL" -importcert -noprompt -alias itl-ca -file /tls-ca/ca.crt \
+                -keystore /shared/truststore.p12 -storetype PKCS12 -storepass changeit
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+            - name: tls-ca
+              mountPath: /tls-ca
+              readOnly: true
+        # Step 5: apply realm-wide shared config (groups, the headplane-role client scope) idempotently.
+        # Does NOT touch per-app clients - see the chart README.
+        - name: apply-realm-config
+          image: "{{ .Values.keycloakConfig.image.repository }}:{{ .Values.keycloakConfig.image.tag }}"
+          env:
+            - name: KEYCLOAK_URL
+              value: {{ $kcUrl | quote }}
+            - name: KEYCLOAK_GRANTTYPE
+              value: "client_credentials"
+            - name: KEYCLOAK_CLIENTID
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-id
+            - name: KEYCLOAK_CLIENTSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-secret
+            - name: KEYCLOAK_LOGINREALM
+              value: "master"
+            # Java trust for the in-cluster URL: the truststore built in the previous step.
+            - name: JAVA_OPTS
+              value: "-Djavax.net.ssl.trustStore=/shared/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=changeit"
+            - name: IMPORT_FILES_LOCATIONS
+              value: "/config/*"
+            # Without this, keycloak-config-cli treats ANY declared `groups:` list as the complete,
+            # authoritative set and deletes every other group in the realm. no-delete keeps it additive.
+            - name: IMPORT_MANAGED_GROUP
+              value: "no-delete"
+          volumeMounts:
+            - name: realm-config
+              mountPath: /config
+              readOnly: true
+            - name: shared
+              mountPath: /shared
+              readOnly: true
+      containers:
+        - name: done
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo keycloak-config job complete"]
+      volumes:
+        - name: shared
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: keycloak-config-scripts
+        - name: realm-config
+          configMap:
+            name: keycloak-realm-config
+        - name: tls-ca
+          configMap:
+            name: itl-ca-bundle
+{{- end }}

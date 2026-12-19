@@ -1,0 +1,206 @@
+# keycloak-config-cli import file - realm-wide shared structure only.
+# Per-app OIDC clients (headscale, headplane, itl-website, ...) are each
+# owned by their own chart's KeycloakOIDCClient CR, NOT here - see
+# ITL.K8s/docs/3-authentication/3.4-personas-and-roles.md for why that split
+# was chosen (avoids this chart needing RBAC into every other app's
+# namespace, avoids two mechanisms fighting over the same client).
+#
+# IMPORTANT, confirmed live 2026-10-24: the KeycloakOIDCClient CRD creates a
+# client with ZERO protocol mappers by default - no `groups` claim, nothing.
+# ITL.Headscale's oidc.allowedGroups config (and any app expecting a groups
+# claim) silently gets no group information at all unless a mapper is added
+# by hand afterward, same as the headplane_role situation below. Confirmed
+# by this exact failure: a real user correctly added to /vpn-users kept
+# getting "authenticated principal is not in any allowed group" from
+# Headscale until a group-membership-mapper (claim.name=groups) was added
+# directly to the headscale client's dedicated scope - same mechanism as
+# headplane's mappers further down this file. If you add a new
+# KeycloakOIDCClient-based app that checks group membership, add this
+# mapper to it too - it will NOT exist by default.
+realm: itlusions
+enabled: true
+
+# From ITL.K8s/docs/3-authentication/3.4-personas-and-roles.md - fill in
+# real members in the Keycloak admin console, this only creates the groups
+# themselves.
+#
+# itl-cluster-admin and the itl-pam-user..itl-storage-readwrite set below
+# are recovered groups, not original design - an earlier apply-realm-config
+# run accidentally deleted every pre-existing group in the realm (this
+# chart declared a `groups:` list without IMPORT_MANAGED_GROUP=no-delete
+# set yet - see templates/keycloak-config-job.yaml for that fix), including
+# itl-cluster-admin, which is what manifests/rbac/oidc-cluster-admin.yaml's
+# ClusterRoleBinding grants cluster-admin to - this is why that's declared
+# here explicitly now, so this chart can never delete it again regardless
+# of what else gets added to this list. Confirmed incident 2026-10-23/24.
+#
+# The other 9 are recreated from the pre-incident backup
+# (ITL.K8s/backups/keycloak/itlusions-full-2026-10-21-0449.json), renamed
+# to the itl-<purpose>-<role> convention (old name -> new, for the record):
+#   PAM -> itl-pam-user
+#   ResourceExplorer - Admins -> itl-resourceexplorer-admin
+#   Security Admin -> itl-security-admin
+#   Tenant Admin -> itl-tenant-admin
+#   User Admin -> itl-user-admin
+#   storage-tenant-admin -> itl-storage-admin
+#   storage-tenant-owner -> itl-storage-owner
+#   storage-tenant-read -> itl-storage-read
+#   storage-tenant-readwrite -> itl-storage-readwrite
+# Membership (who was actually in each group) was NOT recoverable from
+# either backup export - both omit human user-to-group membership. Added
+# back by hand in the admin console, not tracked here.
+groups:
+  - name: vpn-users
+  - name: platform-admins
+  - name: auditors
+  - name: itl-cluster-admin
+  - name: itl-pam-user
+  - name: itl-resourceexplorer-admin
+  - name: itl-security-admin
+  - name: itl-tenant-admin
+  - name: itl-user-admin
+  - name: itl-storage-admin
+  - name: itl-storage-owner
+  - name: itl-storage-read
+  - name: itl-storage-readwrite
+
+# The headplane_role claim mapper (and a second, standard `groups` claim
+# mapper added alongside it 2026-10-24 - same mechanism, full group
+# membership list, claim.name=groups instead of headplane_role) does NOT
+# live here (or anywhere this chart manages). History, for whoever touches
+# this next:
+#
+# First attempt: a shared `headplane-role` client scope (defined here),
+# attached to the headplane client as a default scope. The scope and its
+# mapper created fine, but attaching it to the client never worked -
+# neither `kcadm.sh update clients/<id> -s defaultClientScopes=[...]`
+# (defaultClientScopes turned out to be read-only on the client's main
+# representation) nor the dedicated `clients/<id>/default-client-scopes/<scopeId>`
+# PUT endpoint (kcadm.sh's update command does a GET-merge-PUT cycle that
+# doesn't work against this bodyless association endpoint - every variant
+# tried reported success but had no effect), nor doing it by hand in the
+# admin console. Confirmed stuck 2026-10-24 after ~5 different attempts.
+#
+# What actually worked: skip shared client scopes entirely. Add the
+# protocol mapper DIRECTLY to the headplane client's own built-in dedicated
+# scope, via `kcadm.sh create clients/<id>/protocol-mappers/models` (a
+# plain POST, not the broken PUT-association pattern above). This isn't
+# declarative anywhere - not in this chart (realm-wide shared config only,
+# by design - see the top of this file) and not in the KeycloakOIDCClient
+# CRD (its schema has no protocol-mapper field at all, confirmed against
+# the live CRD). It's a manual/scripted kcadm step against the live
+# `headplane` client, same category as the group-attribute mismatch below.
+#
+# KNOWN MISMATCH, still unresolved: the mapper outputs the group's bare
+# NAME (e.g. "platform-admins") as the claim value, but Headplane's
+# role_claim expects one of its own fixed enum strings (admin,
+# network_admin, it_admin, auditor, viewer, member) - "platform-admins" is
+# not "admin". An attribute-based mapper (reads a per-group headplane_role
+# attribute instead of the group's own name) was tried and reverted
+# 2026-10-24 at the user's request, back to this simpler group-membership
+# approach - accept the mismatch / Headplane falling back to default_role
+# (member) for now, or revisit the attribute-mapper approach later if
+# exact role values matter.
+#
+# Deliberately did NOT also add a `roles` claim: this realm has no custom
+# realm roles, only Keycloak's own built-in defaults
+# (default-roles-itlusions, offline_access, uma_authorization) - a roles
+# claim would just repeat that boilerplate on every token, nothing
+# authorization-meaningful like groups actually is here.
+
+# ITL.Identity.Spire Phase 2 (2026-10-30) - registers SPIRE's trust bundle as an
+# identity provider so Keycloak can validate a JWT-SVID's signature/issuer, plus
+# the dedicated client that exchanges one for a Keycloak access token via RFC 7523
+# JWT Authorization Grant (NOT the `token-exchange` grant type - see
+# ITL.Identity.Spire/docs/1-operations/1.4-keycloak-token-exchange.md for why that
+# turned out not to be the right mechanism on this Keycloak version, and for the
+# issuer-string mismatch between trust.itlusions.com and SPIRE's real `iss` claim
+# that `issuer` below works around). No server-level feature flag needed -
+# TOKEN_EXCHANGE_STANDARD_V2 and ADMIN_FINE_GRAINED_AUTHZ_V2 are both DEFAULT/enabled
+# already on Keycloak 26.8, and the IdP-level fine-grained-permissions step the
+# original plan assumed turned out not to exist for this Keycloak version at all.
+identityProviders:
+  - alias: spire-trust
+    providerId: oidc
+    enabled: true
+    trustEmail: false
+    storeToken: false
+    addReadTokenRoleOnCreate: false
+    firstBrokerLoginFlowAlias: "first broker login"
+    # Never a real browser login option (see the authorizationUrl/tokenUrl
+    # comment below - no real OAuth client exists at the SPIRE end) - without
+    # this explicit false->true, an import leaves it unset and Keycloak
+    # defaults an unspecified hideOnLogin to false, surfacing this as a
+    # broken-looking "Login with spire-trust" button next to the real ones.
+    hideOnLogin: true
+    config:
+      # Real iss claim SPIRE stamps into every JWT-SVID (its internal, deliberately
+      # non-public jwtIssuer hostname) - NOT trust.itlusions.com, which only
+      # advertises that as its own OIDC discovery `issuer` field. Same signing keys
+      # either way (confirmed live by matching kid), just two different issuer
+      # strings - jwksUrl below points at the public one since that's the one
+      # actually reachable from here.
+      issuer: "https://oidc-discovery.itlusions.local"
+      jwksUrl: "https://trust.itlusions.com/keys"
+      useJwksUrl: "true"
+      validateSignature: "true"
+      # No real OAuth client exists at the SPIRE end - these are placeholders
+      # Keycloak's OIDC IdP schema requires non-empty even though this IdP is only
+      # ever used as a JWT-validation trust anchor, never a real browser
+      # authorization-code flow.
+      authorizationUrl: "https://trust.itlusions.com/authorize"
+      tokenUrl: "https://trust.itlusions.com/token"
+      clientId: "spire-workload-api"
+      clientSecret: "unused-not-a-real-oauth-client"
+      clientAuthentication: "client_secret_post"
+      syncMode: "FORCE"
+      # Enables the RFC 7523 JWT Authorization Grant capability on this IdP -
+      # found by grepping a live `kcadm.sh get serverinfo` for the admin console's
+      # own field name, not documented anywhere obvious.
+      jwtAuthorizationGrantEnabled: "true"
+
+# keycloak-config-cli (6.5.1-26) rejects a `mappers:` key nested inside an
+# identityProviders[] entry - that's Keycloak's own IdentityProviderRepresentation
+# REST model, which has no such field. IdP mappers are this tool's own, separate
+# top-level concept instead, referencing the IdP by its alias.
+identityProviderMappers:
+  - name: spiffe-id-username
+    identityProviderAlias: spire-trust
+    identityProviderMapper: oidc-username-idp-mapper
+    config:
+      # Maps the JWT-SVID's `sub` (the SPIFFE ID, e.g.
+      # spiffe://itlusions.local/ns/svid-demo/sa/default) directly to the
+      # Keycloak username. Federated-identity linking is inherently keyed by
+      # (idp alias, external user id), so re-exchanging a token for the same
+      # SPIFFE ID reuses the same linked user rather than creating a new one -
+      # this mapper only controls what that user's username looks like.
+      syncMode: INHERIT
+      template: "${CLAIM.sub}"
+
+# Distinct from the browser-facing `svid-toggle-demo` client (owned by the demo
+# chart's own KeycloakOIDCClient CR, untouched here) - this is the backend/sidecar
+# client that actually performs the exchange on the demo's behalf.
+clients:
+  - clientId: svid-toggle-demo-workload-exchange
+    name: "SVID toggle demo - workload token exchange"
+    description: "Exchanges a SPIRE JWT-SVID for a Keycloak access token (ITL.Identity.Spire Phase 2/3)"
+    enabled: true
+    protocol: openid-connect
+    # Confidential, not public - RFC 7523's JWT Authorization Grant requires a
+    # confidential client outright ("only confidential clients can request this
+    # grant"), not a judgment call either way here.
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: true
+    fullScopeAllowed: false
+    attributes:
+      # Harmless to leave on; not the grant actually used (see the Markdown doc
+      # above), but this is the modern "Standard token exchange" capability toggle
+      # and costs nothing to enable alongside the real mechanism.
+      standard.token.exchange.enabled: "true"
+      # The capability this client actually needs.
+      jwt.authorization.grant.enabled: "true"
+      jwt.authorization.grant.allowed.identity.providers: "spire-trust"

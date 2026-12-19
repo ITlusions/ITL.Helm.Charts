@@ -1,0 +1,64 @@
+# Tenant values for the identity zone (kind lab, ITL landing zone).
+# Deployed by ITL.Pulumi.Iac/itl-core for stack identity-keycloak; the values live here, not in Pulumi.
+keycloak:
+  name: identity
+  secretNamespace: keycloak
+  instances: 1
+  db:
+    vendor: postgres
+    # CNPG read-write service of the cluster this chart creates (<crName>-pg-cluster).
+    host: itl-keycloak-identity-pg-cluster-rw
+    usernameSecret:
+      name: keycloak-pg-owner
+      key: username
+    passwordSecret:
+      name: keycloak-pg-owner
+      key: password
+  http:
+    tlsSecret: itl-keycloak-identity-tls
+  hostname:
+    hostname: sts.identity.lab.itlusions.local
+  proxy:
+    headers: xforwarded
+  externalAccess:
+    enabled: false
+
+certificate:
+  additionalDnsNames: []
+
+ingress:
+  enabled: true
+  className: cilium
+  annotations: {}
+  hosts:
+    - host: sts.identity.lab.itlusions.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+
+legacyPostgres:
+  enabled: false
+
+database:
+  enabled: true
+  instances: 1
+  name: keycloak
+  username: keycloak
+  storage:
+    size: 2Gi
+    storageClass: standard
+  legacyStorage:
+    size: 2Gi
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 100m
+    limits:
+      memory: 1Gi
+      cpu: 500m
+  restore:
+    enabled: false
+  dumpBackup:
+    enabled: false
+  backup:
+    enabled: false
