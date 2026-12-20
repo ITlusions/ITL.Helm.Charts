@@ -1,0 +1,9 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+ name: {{ .Values.ingress.redirectMiddlewareName }}
+spec:
+ redirectRegex:
+   regex: ^https?://{{ .Values.redirectHostname | replace "." "\\." }}(.*)
+   replacement: https://{{ .Values.hostname }}$1
+   permanent: true
