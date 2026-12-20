@@ -76,10 +76,10 @@ keycloak:
     vendor: postgres
     host: itl-keycloak-pg-cluster-rw
     usernameSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: username
     passwordSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: password
 
   http:

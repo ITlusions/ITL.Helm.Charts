@@ -110,16 +110,16 @@ keycloak:
   #     readOnly: false
 
   # Database connection. Matches secret.yaml (auto-generated password) and
-  # pg.yaml's Service name. A tenant values file (tenants/*.yaml) may override
+  # the CNPG read-write service. A tenant values file (tenants/*.yaml) may override
   # this, but the chart must also work with just this base file.
   db:
     vendor: postgres
-    host: postgres-db
+    host: itl-keycloak-pg-cluster-rw
     usernameSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: username
     passwordSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: password
 
   # client-admin-api:v2 added 2026-10-23: required for the Keycloak
