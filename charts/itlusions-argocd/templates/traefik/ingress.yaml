@@ -1,0 +1,28 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ .Release.Name }}-ingressroute
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | quote }}
+spec:
+  entryPoints:
+    {{- range .Values.ingress.entryPoints }}
+    - {{ . }}
+    {{- end }}
+  routes:
+    - match: Host(`{{ .Values.redirectHostname }}`)
+      kind: Rule
+      middlewares:
+        - name: {{ .Values.ingress.redirectMiddlewareName }}
+      services:
+        - name: {{ .Values.ingress.service.name }}
+          namespace: {{ .Values.ingress.service.namespace }}
+          port: {{ .Values.ingress.service.port }}
+    - match: Host(`{{ .Values.hostname }}`)
+      kind: Rule
+      services:
+        - name: {{ .Values.ingress.service.name }}
+          namespace: {{ .Values.ingress.service.namespace }}
+          port: {{ .Values.ingress.service.port }}
+  tls:
+    secretName: {{ .Values.tlsSecretName }}
