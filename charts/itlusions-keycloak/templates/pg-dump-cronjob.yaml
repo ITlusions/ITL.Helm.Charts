@@ -1,0 +1,161 @@
+{{- if and .Values.database.enabled .Values.database.dumpBackup.enabled }}
+# Scheduled pg_dump of the keycloak database to a PVC, with optional scp push to a remote host.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.database.dumpBackup.schedule | default "0 2 * * *" | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0
+          containers:
+            - name: pg-dump
+              image: {{ .Values.database.dumpBackup.image | quote }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  apt-get update -qq
+                  apt-get install -y -qq --no-install-recommends python3{{ if .Values.database.dumpBackup.remote.enabled }} openssh-client{{ end }} >/dev/null
+                  python3 /scripts/pg_dump_backup.py
+              env:
+                - name: BACKUP_DIR
+                  value: "/backup"
+                - name: BACKUP_TIER
+                  value: "daily"
+                - name: RETENTION_DAILY_DAYS
+                  value: {{ .Values.database.dumpBackup.retentionDailyDays | default 30 | quote }}
+                - name: RETENTION_WEEKLY_DAYS
+                  value: {{ .Values.database.dumpBackup.retentionWeeklyDays | default 90 | quote }}
+                - name: RETENTION_MONTHLY_DAYS
+                  value: {{ .Values.database.dumpBackup.retentionMonthlyDays | default 180 | quote }}
+                - name: REMOTE_ENABLED
+                  value: {{ .Values.database.dumpBackup.remote.enabled | default false | quote }}
+                - name: REMOTE_USER
+                  value: {{ .Values.database.dumpBackup.remote.user | default "" | quote }}
+                - name: REMOTE_HOST
+                  value: {{ .Values.database.dumpBackup.remote.host | default "" | quote }}
+                - name: REMOTE_PATH
+                  value: {{ .Values.database.dumpBackup.remote.path | default "" | quote }}
+                - name: PGHOST
+                  value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+                - name: PGPORT
+                  value: "5432"
+                - name: PGDATABASE
+                  value: {{ .Values.database.name | default "keycloak" | quote }}
+                - name: PGUSER
+                  value: {{ .Values.database.username | default "keycloak" | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: keycloak-pg-owner
+                      key: password
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                {{- if .Values.database.dumpBackup.remote.enabled }}
+                - name: ssh
+                  mountPath: /ssh
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: dump
+              persistentVolumeClaim:
+                claimName: {{ .Values.database.dumpBackup.pvcName | quote }}
+            - name: scripts
+              configMap:
+                name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+            {{- if .Values.database.dumpBackup.remote.enabled }}
+            - name: ssh
+              secret:
+                secretName: {{ .Values.database.dumpBackup.remote.sshSecretName | quote }}
+                defaultMode: 0400
+            {{- end }}
+{{- end }}
+{{- if and .Values.database.enabled .Values.database.dumpBackup.enabled .Values.database.dumpBackup.hourly.enabled }}
+---
+# Short-lived, high-frequency companion to the daily/GFS CronJob above - same
+# script, same PVC, its own filename tag ("-hourly-") and a flat max-age
+# retention instead of the GFS rules, so the two tiers' prune passes never
+# touch each other's files. Not pushed to the remote host even if the daily
+# tier is - that's for the long-term archive, this is just a short recovery
+# window in case the primary needs restoring from within the last hour or two.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-hourly
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.database.dumpBackup.hourly.schedule | default "0 * * * *" | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0
+          containers:
+            - name: pg-dump-hourly
+              image: {{ .Values.database.dumpBackup.image | quote }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  apt-get update -qq
+                  apt-get install -y -qq --no-install-recommends python3 >/dev/null
+                  python3 /scripts/pg_dump_backup.py
+              env:
+                - name: BACKUP_DIR
+                  value: "/backup"
+                - name: BACKUP_TIER
+                  value: "hourly"
+                - name: RETENTION_HOURLY_HOURS
+                  value: {{ .Values.database.dumpBackup.hourly.retentionHours | default 48 | quote }}
+                - name: REMOTE_ENABLED
+                  value: "false"
+                - name: PGHOST
+                  value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+                - name: PGPORT
+                  value: "5432"
+                - name: PGDATABASE
+                  value: {{ .Values.database.name | default "keycloak" | quote }}
+                - name: PGUSER
+                  value: {{ .Values.database.username | default "keycloak" | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: keycloak-pg-owner
+                      key: password
+              volumeMounts:
+                - name: dump
+                  mountPath: /backup
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: dump
+              persistentVolumeClaim:
+                claimName: {{ .Values.database.dumpBackup.pvcName | quote }}
+            - name: scripts
+              configMap:
+                name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+{{- end }}

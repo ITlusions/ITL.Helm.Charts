@@ -1,0 +1,55 @@
+{{- if and .Values.database.enabled .Values.database.restore.enabled }}
+# Runs once on install only (post-install), so upgrades never re-restore over live data.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-restore
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-install
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: pg-restore
+          image: {{ .Values.database.restore.image | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo "Waiting for CNPG primary to accept connections..."
+              for i in $(seq 1 120); do
+                pg_isready -h "$PGHOST" -p 5432 -U "$PGUSER" -d "$PGDATABASE" && break
+                sleep 5
+              done
+              pg_isready -h "$PGHOST" -p 5432 -U "$PGUSER" -d "$PGDATABASE"
+              echo "Restoring /backup/{{ .Values.database.restore.filePath }} into $PGDATABASE..."
+              pg_restore --no-owner --no-privileges --role="$PGUSER" \
+                --dbname="$PGDATABASE" --verbose "/backup/{{ .Values.database.restore.filePath }}"
+              echo "Restore finished."
+          env:
+            - name: PGHOST
+              value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+            - name: PGDATABASE
+              value: {{ .Values.database.name | default "keycloak" | quote }}
+            - name: PGUSER
+              value: {{ .Values.database.username | default "keycloak" | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-pg-owner
+                  key: password
+          volumeMounts:
+            - name: dump
+              mountPath: /backup
+              readOnly: true
+      volumes:
+        - name: dump
+          persistentVolumeClaim:
+            claimName: {{ .Values.database.restore.pvcName | quote }}
+{{- end }}

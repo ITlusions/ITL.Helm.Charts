@@ -1,0 +1,38 @@
+NOTES:
+-----
+
+Thank you for installing the Keycloak Helm chart!
+
+To retrieve the initial admin credentials for your Keycloak instance, run the following commands after deployment:
+
+Get the admin username:
+    kubectl get secret -n {{ .Release.Namespace }} {{ include "itl.keycloak.tenants.crName" . }}-initial-admin -o jsonpath='{.data.username}' | base64 --decode
+
+Get the admin password:
+    kubectl get secret -n {{ .Release.Namespace }} {{ include "itl.keycloak.tenants.crName" . }}-initial-admin -o jsonpath='{.data.password}' | base64 --decode
+
+This secret is created by the Keycloak Operator itself (not this chart) only
+while no admin user exists yet - it's removed once you've logged in and the
+operator detects a real admin account.
+
+Use these credentials to log in to the Keycloak admin console.
+
+Optional database restore on install:
+    Set database.restore.enabled=true, database.restore.pvcName=<pvc> and
+    database.restore.filePath=<dump file relative to the PVC root>.
+    The chart runs a post-install hook Job (<cr>-pg-restore) that waits for
+    the CNPG primary, then runs pg_restore (custom-format dump) into the
+    keycloak database. It runs on install only, never on upgrade.
+
+    Prerequisites:
+      - The dump file exists on the PVC.
+      - The keycloak database is empty (pg_restore fails on existing tables).
+
+    Check progress and result:
+      kubectl -n {{ .Release.Namespace }} logs job/{{ include "itl.keycloak.tenants.crName" . }}-pg-restore
+      kubectl -n {{ .Release.Namespace }} get job {{ include "itl.keycloak.tenants.crName" . }}-pg-restore
+
+    Re-running a restore: delete the Job, empty the database, then install again.
+
+---
+Niels Weistra @ ITLusions
