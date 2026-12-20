@@ -69,21 +69,10 @@ keycloakConfig:
     clientId: itl-keycloak-kccli
     secretName: ""   # defaults to "<crName>-kccli"
 
-# Ingress and certificate defaults. Enabled per environment.
-ingress:
-  enabled: false
-
-certificate:
-  enabled: false
-
 # Keycloak Configuration
 keycloak:
   enabled: true
-
-  # Public hostname of the Keycloak instance. Overridden per environment.
-  hostname:
-    hostname: sts.itlusions.com
-
+  
   # Init containers for custom setup (optional)
   # initContainers:
   #   - name: theme-downloader
