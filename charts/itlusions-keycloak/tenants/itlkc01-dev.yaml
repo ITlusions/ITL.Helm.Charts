@@ -7,7 +7,7 @@ keycloak:
 
   db:
     vendor: postgres
-    host: postgres-db
+    host: itl-keycloak-itlkc01-dev-pg-cluster-rw
     usernameSecret:
       name: keycloak-db-secret
       key: username
