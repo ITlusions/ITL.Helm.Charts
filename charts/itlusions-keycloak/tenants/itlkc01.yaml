@@ -157,7 +157,7 @@ database:
       enabled: true
       retentionHours: 48
       schedule: 0 * * * *
-    image: postgres:18
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     retentionDailyDays: 30
     retentionMonthlyDays: 180
     retentionWeeklyDays: 90
