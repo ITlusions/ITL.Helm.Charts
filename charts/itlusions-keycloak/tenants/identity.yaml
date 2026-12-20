@@ -7,7 +7,6 @@ keycloak:
   db:
     vendor: postgres
     # CNPG read-write service of the cluster this chart creates (<crName>-pg-cluster).
-    host: itl-keycloak-identity-pg-cluster-rw
     usernameSecret:
       name: keycloak-pg-owner
       key: username

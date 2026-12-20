@@ -114,7 +114,6 @@ keycloak:
   # this, but the chart must also work with just this base file.
   db:
     vendor: postgres
-    host: itl-keycloak-pg-cluster-rw
     usernameSecret:
       name: keycloak-pg-owner
       key: username
