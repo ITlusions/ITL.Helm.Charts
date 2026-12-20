@@ -1,0 +1,157 @@
+# ITlusions wrapper for Argo CD.
+#
+# Users sign in to Argo CD through Keycloak OIDC. A person holds a platform realm role
+# (itl-argocd-admin, itl-argocd-developer or itl-argocd-viewer). That realm role has the
+# argocd client roles admin, developer and viewer as composites. The client scope
+# argocd-roles writes those client roles to the argocd_roles claim, and Argo CD matches
+# its RBAC rules against that claim. See ITL.K8s/docs/3-authentication/3.8-claim-based-access.md.
+#
+# The realm roles, composites and client scope are defined in ITL.Keycloak.Tenants
+# (files/realm-config/itlusions-shared.yaml). This chart creates only the client.
+
+# Public hostnames. The ingress, redirect, certificate and Keycloak client read these.
+# The upstream subchart's configs.cm.url (below) cannot reference them, so it repeats
+# hostname as a literal and must be kept in step by hand.
+hostname: argocd.itlusions.nl
+redirectHostname: argocd.itlusions.com
+tlsSecretName: argocd-itlusions-com-tls
+
+ingress:
+  # Traefik entrypoints the IngressRoute listens on.
+  entryPoints:
+    - web
+    - websecure
+  # cert-manager ClusterIssuer for the TLS certificate.
+  clusterIssuer: letsencrypt-issuer
+  # Traefik Middleware that redirects redirectHostname to hostname.
+  redirectMiddlewareName: redirect-to-nl
+  # Argo CD server Service the routes forward to.
+  service:
+    name: argocd-server
+    namespace: argocd
+    port: 80
+
+argo-cd:
+  enabled: true
+  namespaceOverride: "argocd"
+
+  configs:
+    cm:
+      url: "https://argocd.itlusions.nl"
+      # Confidential client for the web UI. The client secret is read from the Secret
+      # argocd-oidc-secret (key clientSecret) through Argo CD's $<secret>:<key> syntax.
+      oidc.config: |
+        name: Keycloak
+        issuer: https://sts.itlusions.com/realms/itlusions
+        clientID: argocd
+        cliClientID: argocd-cli
+        clientSecret: $argocd-oidc-secret:clientSecret
+        requestedScopes:
+          - openid
+          - profile
+          - email
+          - argocd-roles
+        requestedIDTokenClaims:
+          argocd_roles:
+            essential: true
+
+    params:
+      # TLS ends at Traefik. Without this Argo CD serves TLS on the backend port, and the
+      # plain-HTTP route loops between redirects.
+      server.insecure: "true"
+
+    rbac:
+      # Without a matching rule a user gets no access. Argo CD's default is role:readonly
+      # for every authenticated user, so the default policy is emptied here.
+      policy.default: ""
+      scopes: "[argocd_roles]"
+      policy.csv: |
+        p, role:readonly, applications, get, */*, allow
+        p, role:readonly, logs, get, */*, allow
+        p, role:readonly, applications, action/apps/Deployment/restart, */*, allow
+        p, role:readonly, clusters, get, *, allow
+        p, role:readonly, repositories, get, *, allow
+        p, role:developer, applications, get, */*, allow
+        p, role:developer, applications, sync, */*, allow
+        p, role:developer, applications, action/apps/Deployment/restart, */*, allow
+        p, role:developer, applications, action/apps/ReplicaSet/restart, */*, allow
+        p, role:developer, logs, get, */*, allow
+        p, role:developer, clusters, get, *, allow
+        p, role:developer, repositories, get, *, allow
+        p, role:admin, applications, get, */*, allow
+        p, role:admin, applications, update, */*, allow
+        p, role:admin, applications, delete, */*, allow
+        p, role:admin, applications, sync, */*, allow
+        p, role:admin, applications, override, */*, allow
+        p, role:admin, applications, action/*, */*, allow
+        p, role:admin, logs, get, */*, allow
+        p, role:admin, clusters, get, *, allow
+        p, role:admin, projects, get, *, allow
+        p, role:admin, repositories, get, *, allow
+        p, role:admin, certificates, get, *, allow
+        g, admin, role:admin
+        g, developer, role:developer
+        g, viewer, role:readonly
+
+  # Dex is not used: login goes straight to Keycloak through configs.cm.oidc.config.
+  dex:
+    enabled: false
+
+  server:
+    # TLS ends at the ingress, not at the Argo CD pod.
+    insecure: true
+
+keycloak:
+  # Name of the Keycloak CR in the Keycloak namespace.
+  keycloakCRName: itl-keycloak
+  namespace: itl-keycloak
+  realm: itlusions
+  # Confidential client for the web UI, and the public client for `argocd login --sso`.
+  clientId: argocd
+  cliClientId: argocd-cli
+  cliRedirectUri: "http://localhost:8085/auth/callback"
+  # Client roles on the argocd client. The realm roles use them as composites.
+  roles:
+    - admin
+    - developer
+    - viewer
+  # Secret holding the argocd client secret, with key clientSecret. The chart never creates it,
+  # so the value never appears in the chart or in git. It must exist in the keycloak namespace
+  # (read by the KeycloakOIDCClient) AND in the argocd namespace (read by Argo CD through
+  # $argocd-oidc-secret:clientSecret). This two-namespace requirement is not verified yet.
+  clientSecretName: argocd-oidc-secret
+  clientSecretKey: clientSecret
+  # Keycloak base URL, used by the setup Job's admin API calls.
+  url: "https://sts.itlusions.com"
+
+# Keycloak objects that the KeycloakOIDCClient CRD cannot express. Each step is its own switch.
+# Default: pre-created in ITL.Keycloak.Tenants, and the Job only checks them (mode: check).
+setup:
+  job:
+    # Post-install/post-upgrade Job. Turn off to skip all checks.
+    enabled: true
+    # check: read only, fails listing what is missing. ensure: creates what is missing and sets the
+    # argocd client secret in Keycloak to argocd-oidc-secret. ensure is the default so that every
+    # helm upgrade removes drift between the cluster secret and Keycloak.
+    mode: ensure
+    image: "python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b"
+    # Secret with keys client-id and client-secret for a master-realm client that can manage
+    # clients and realm roles in the itlusions realm.
+    adminSecretName: ci-bootstrap-admin-secret
+  clientScope:
+    # argocd-roles scope, its client-role mapper, default-scope attachment, fullScopeAllowed off.
+    enabled: true
+    name: argocd-roles
+    claim: argocd_roles
+  realmRoles:
+    # itl-argocd-* realm roles, each with its client role as a composite.
+    enabled: true
+    # realm role : client role on keycloak.clientId
+    map:
+      - itl-argocd-admin:admin
+      - itl-argocd-developer:developer
+      - itl-argocd-viewer:viewer
+  secret:
+    # Creates argocd-oidc-secret in both namespaces, generated once and kept across upgrades.
+    # Turn off to create it yourself.
+    enabled: true

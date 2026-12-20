@@ -1,0 +1,11 @@
+apiVersion: v2
+name: itlusions-argocd
+description: ITlusions wrapper voor Argo CD. Installeert de upstream chart en voegt de ITlusions-configuratie toe voor OIDC via Keycloak en claim-based RBAC.
+type: application
+version: 0.1.0
+appVersion: "3.6.4"
+dependencies:
+  - name: argo-cd
+    version: 10.19.1
+    repository: https://argoproj.github.io/argo-helm
+    condition: argo-cd.enabled

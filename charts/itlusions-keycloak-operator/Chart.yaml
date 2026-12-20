@@ -1,0 +1,12 @@
+apiVersion: v2
+name: keycloak-operator
+description: Keycloak operator (k8s.keycloak.org) with its CRDs and RBAC
+type: application
+version: 0.1.0
+appVersion: "26.8.3"
+keywords:
+  - keycloak
+  - operator
+maintainers:
+  - name: Niels Weistra
+    email: n.weistra@itlusions.nl

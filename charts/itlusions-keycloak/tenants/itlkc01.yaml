@@ -1,0 +1,193 @@
+keycloak:
+  name: ""
+  secretNamespace: itl-cnpg-clusters
+  instances: 2
+
+    # Init containers for custom setup (optional)
+  initContainers:
+    - name: theme-downloader
+      image: curlimages/curl:8.4.0
+      command:
+        - sh
+        - -c
+      args:
+        - |
+          echo "🎨 Downloading Keycloak themes..."
+
+          # Download NL Design System theme
+          echo "📦 Downloading NL Design System theme..."
+          curl -L -f https://github.com/MinBZK/keycloak-theme/releases/download/v1.0.1/keycloak-nl-design-system.jar \
+            -o /opt/keycloak/providers/keycloak-nl-design-system.jar
+
+          # Download ITlusions custom themes using latest release from GitHub API
+                echo "🏢 Downloading ITlusions custom themes (latest release)..."
+                latest_release_url="https://api.github.com/repos/ITlusions/ITL.Keycloak.Theme/releases/latest"
+                latest_tag=$(curl -s $latest_release_url | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+                base_url="https://github.com/ITlusions/ITL.Keycloak.Theme/releases/download/$latest_tag"
+
+                curl -L -f "$base_url/keycloak-itlusions-theme.jar" \
+                -o /opt/keycloak/providers/keycloak-itlusions-theme.jar
+
+                curl -L -f "$base_url/keycloak-itlusions-neon-theme.jar" \
+                -o /opt/keycloak/providers/keycloak-itlusions-neon-theme.jar
+
+                curl -L -f "$base_url/keycloak-itlusions-dark-theme.jar" \
+                -o /opt/keycloak/providers/keycloak-itlusions-dark-theme.jar
+
+          # Verify downloads
+          echo "✅ Verifying theme downloads..."
+          ls -la /opt/keycloak/providers/
+
+          echo "🎉 All themes downloaded successfully!"
+          echo "Available themes:"
+          echo "  - NL Design System (nl-design-system)"
+          echo "  - ITlusions Custom Themes (itlusions)"
+      volumeMounts:
+        - name: keycloak-providers
+          mountPath: /opt/keycloak/providers/
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          memory: 64Mi
+          cpu: 50m
+        limits:
+          memory: 128Mi
+          cpu: 100m
+
+  # Additional volumes for init containers (optional)
+  additionalVolumes:
+    - name: keycloak-providers
+      emptyDir: {}
+  # Additional volume mounts for main container (optional)
+  additionalVolumeMounts:
+    - name: keycloak-providers
+      mountPath: /opt/keycloak/providers/
+      readOnly: false
+
+  db:
+    vendor: postgres
+    host: postgres-db
+    usernameSecret:
+      name: keycloak-db-secret
+      key: username
+    passwordSecret:
+      name: keycloak-db-secret
+      key: password
+
+  http:
+    tlsSecret: itlkc01-prd-tls
+
+  hostname:
+    hostname: sts.itlusions.com
+
+  proxy:
+    headers: xforwarded
+
+  externalAccess:
+    enabled: true
+
+  enabled: true
+  features:
+    enabled:
+      - client-admin-api:v2
+  image: 
+    quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+certificate:
+  additionalDnsNames:
+    - login.itlusions.com
+
+keycloakConfig:
+  enabled: false
+
+# Database Configuration for this tenant
+  breakglass:
+    enabled: true
+    secretName: ''
+    username: itl-breakglass
+  kccli:
+    enabled: true
+    secretName: ''
+    clientId: itl-keycloak-kccli
+  standardAdmin:
+    enabled: true
+    secretName: ''
+    username: itl-admin
+  image:
+    repository: adorsys/keycloak-config-cli
+    tag: 6.5.1-26
+  kubectlImage:
+    repository: alpine/k8s
+    tag: 1.37.1
+database:
+  enabled: true
+  instances: 3
+  name: keycloak
+  username: keycloak
+  storage:
+    size: 10Gi
+    storageClass: ha-dbs-lh
+  legacyStorage:
+    size: 50Gi
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 500m
+    limits:
+      memory: 4Gi
+      cpu: 2000m
+  monitoring:
+    enabled: true
+  dumpBackup:
+    enabled: true
+    schedule: "0 2 * * *"
+    pvcName: keycloak-dump
+    storage:
+      storageClass: dev-single-lh
+      size: 20Gi
+    remote:
+      enabled: false
+
+    hourly:
+      enabled: true
+      retentionHours: 48
+      schedule: 0 * * * *
+    image: postgres:18
+    retentionDailyDays: 30
+    retentionMonthlyDays: 180
+    retentionWeeklyDays: 90
+  backup:
+    enabled: false
+    dataRetention: 30d
+    walRetention: 7d
+    jobs: 1
+  connectionPooler:
+    enabled: false
+    instances: 3
+    poolMode: transaction
+    type: rw
+  restore:
+    enabled: false
+ingress:
+  enabled: true
+  className: "itl-traefik"
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure  # Specify entry points
+    ingressClassName: "itl-traefik"
+    #cert-manager.io/cluster-issuer: "letsencrypt-issuer"
+  hosts:
+    - host: sts.itlusions.com
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+modsecurity:
+  enabled: true
+operator:
+  enabled: true

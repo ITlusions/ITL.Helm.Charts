@@ -1,0 +1,22 @@
+# Namespace the operator and its cluster-scoped bindings live in. Must exist.
+namespace: keycloak-operator
+# Namespaces the operator reconciles Keycloak CRs in. JOSDK_WATCH_CURRENT would
+# limit it to its own namespace, which is not where the Keycloak CR lives.
+watchNamespaces: "itl-keycloak"
+
+# Keycloak operator. Cluster-wide: install in one release only.
+image:
+  repository: quay.io/keycloak/keycloak-operator
+  # Digest of the operator image for the appVersion.
+  digest: "sha256:911d7a9f5616f9a5556fe61eb43e99f7de67159eafae849830827b73882f7906"
+
+# Keycloak server image the operator deploys by default. Digest-pinned.
+keycloakImage: "quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222"
+
+resources:
+  requests:
+    cpu: 300m
+    memory: 450Mi
+  limits:
+    cpu: 700m
+    memory: 450Mi
