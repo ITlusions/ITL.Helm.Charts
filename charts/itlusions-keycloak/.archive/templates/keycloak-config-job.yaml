@@ -1,0 +1,313 @@
+{{- if .Values.keycloakConfig.enabled }}
+{{- $crName := include "itl.keycloak.tenants.crName" . }}
+{{- $standardAdminSecret := .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" $crName) }}
+{{- $breakglassSecret := .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" $crName) }}
+{{- $kccliSecret := .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" $crName) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-5"
+data:
+  itlusions-shared.yaml: |
+{{ .Files.Get "files/realm-config/itlusions-shared.yaml" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-config-{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      serviceAccountName: keycloak-config
+      restartPolicy: Never
+      initContainers:
+        # Step 1: kubectl-equipped - read out whatever credentials already
+        # exist (standard admin, one-time initial-admin), for step 2 to try
+        # in order. Neither is required to exist - a brand-new install has
+        # only initial-admin, a long-running one should only ever need
+        # standard-admin again.
+        - name: read-bootstrap-creds
+          image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              if kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.username}' | base64 -d > /shared/admin-user
+                kubectl get secret "{{ $standardAdminSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.password}' | base64 -d > /shared/admin-pass
+              fi
+              if kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.username}' | base64 -d > /shared/init-user
+                kubectl get secret "{{ $crName }}-initial-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.password}' | base64 -d > /shared/init-pass
+              fi
+              # Current client-secret values, if these already exist - handed to
+              # ensure_service_account_client() below so it can verify them live
+              # before trusting them, instead of blindly regenerating every run.
+              if kubectl get secret "{{ $crName }}-admin" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $crName }}-admin" -n {{ .Release.Namespace }} -o jsonpath='{.data.client-secret}' | base64 -d > /shared/admin-service-secret-current
+              fi
+              if kubectl get secret "{{ $kccliSecret }}" -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+                kubectl get secret "{{ $kccliSecret }}" -n {{ .Release.Namespace }} -o jsonpath='{.data.client-secret}' | base64 -d > /shared/kccli-secret-current
+              fi
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+        # Step 2: kcadm.sh - authenticate with whichever credential actually
+        # works (verified live, not assumed from a Secret existing), then
+        # ensure every managed identity exists AND still works, recreating
+        # or resetting whatever doesn't. This is what makes the job
+        # self-healing: a client or user deleted/reset directly in Keycloak
+        # gets fixed on the next helm upgrade instead of leaving a stale,
+        # silently-broken Secret behind (the exact failure mode that made
+        # itl-keycloak-admin unusable before this rewrite).
+        - name: reconcile-identities
+          image: "{{ .Values.keycloak.image | default "quay.io/keycloak/keycloak:26.8.1" }}"
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -uo pipefail
+              KC_URL="https://{{ .Values.keycloak.hostname.hostname }}"
+              KCADM=/opt/keycloak/bin/kcadm.sh
+              CONFIG=/tmp/kcadm.config
+
+              # --- Step 2a: authenticate as whichever root of trust works ---
+              LOGGED_IN=false
+              AUTHED_AS=""
+              if [ -f /shared/admin-user ]; then
+                if "$KCADM" config credentials --server "$KC_URL" --realm master --config "$CONFIG" \
+                    --user "$(cat /shared/admin-user)" --password "$(cat /shared/admin-pass)" >/tmp/login.log 2>&1; then
+                  LOGGED_IN=true
+                  AUTHED_AS="standard-admin"
+                  echo "authenticated as the persistent standard-admin user"
+                else
+                  echo "standard-admin login failed (password may have been reset elsewhere) - will try initial-admin" >&2
+                fi
+              fi
+              if [ "$LOGGED_IN" = false ] && [ -f /shared/init-user ]; then
+                if "$KCADM" config credentials --server "$KC_URL" --realm master --config "$CONFIG" \
+                    --user "$(cat /shared/init-user)" --password "$(cat /shared/init-pass)" >/tmp/login.log 2>&1; then
+                  LOGGED_IN=true
+                  AUTHED_AS="initial-admin"
+                  echo "authenticated as the one-time initial-admin bootstrap user"
+                fi
+              fi
+              if [ "$LOGGED_IN" = false ]; then
+                echo "ERROR: could not authenticate with either the standard-admin or the initial-admin credentials." >&2
+                echo "Both are invalid, or neither Secret exists yet. The initial-admin bootstrap user self-disables" >&2
+                echo "in Keycloak once any other master-realm admin exists, so it cannot be reused to recover from" >&2
+                echo "this - see this chart's README.md, 'Recovering admin access', for the one manual step needed." >&2
+                exit 1
+              fi
+
+              # --- Step 2b: ensure the persistent standard-admin user ---
+              {{- if .Values.keycloakConfig.standardAdmin.enabled }}
+              STD_USER="{{ .Values.keycloakConfig.standardAdmin.username }}"
+              STD_ID=$("$KCADM" get users -r master --config "$CONFIG" -q username="$STD_USER" --fields id --format csv --noquotes 2>/dev/null || true)
+              if [ -z "$STD_ID" ]; then
+                echo "creating standard-admin user $STD_USER"
+                NEW_PASS=$(openssl rand -base64 24)
+                STD_ID=$("$KCADM" create users -r master --config "$CONFIG" -s username="$STD_USER" -s enabled=true -i)
+                "$KCADM" set-password -r master --config "$CONFIG" --userid "$STD_ID" --new-password "$NEW_PASS"
+                "$KCADM" add-roles -r master --config "$CONFIG" --uusername "$STD_USER" --rolename admin
+                printf '%s' "$STD_USER" > /shared/out-standard-admin-user
+                printf '%s' "$NEW_PASS" > /shared/out-standard-admin-pass
+              elif [ "$AUTHED_AS" != "standard-admin" ]; then
+                # User exists, but we got in via initial-admin instead of its own stored
+                # password - that stored password is stale (otherwise it would have worked).
+                echo "standard-admin user exists but its stored password didn't work - resetting"
+                NEW_PASS=$(openssl rand -base64 24)
+                "$KCADM" set-password -r master --config "$CONFIG" --userid "$STD_ID" --new-password "$NEW_PASS"
+                printf '%s' "$STD_USER" > /shared/out-standard-admin-user
+                printf '%s' "$NEW_PASS" > /shared/out-standard-admin-pass
+              fi
+              {{- end }}
+
+              # --- Step 2c: ensure the break-glass user (created once, never touched again) ---
+              {{- if .Values.keycloakConfig.breakglass.enabled }}
+              BG_USER="{{ .Values.keycloakConfig.breakglass.username }}"
+              BG_ID=$("$KCADM" get users -r master --config "$CONFIG" -q username="$BG_USER" --fields id --format csv --noquotes 2>/dev/null || true)
+              if [ -z "$BG_ID" ]; then
+                echo "creating break-glass user $BG_USER (disabled)"
+                BG_PASS=$(openssl rand -base64 24)
+                "$KCADM" create users -r master --config "$CONFIG" -s username="$BG_USER" -s enabled=false -i > /tmp/bg-id
+                BG_ID=$(cat /tmp/bg-id)
+                "$KCADM" set-password -r master --config "$CONFIG" --userid "$BG_ID" --new-password "$BG_PASS"
+                "$KCADM" add-roles -r master --config "$CONFIG" --uusername "$BG_USER" --rolename admin
+                printf '%s' "$BG_USER" > /shared/out-breakglass-user
+                printf '%s' "$BG_PASS" > /shared/out-breakglass-pass
+              fi
+              {{- end }}
+
+              # --- helper: ensure a service-account client exists and its stored secret
+              # actually still works, (re)creating/regenerating whatever doesn't ---
+              ensure_service_account_client() {
+                local client_id="$1" out_prefix="$2" stored_secret_file="$3"
+                local client_uuid
+                client_uuid=$("$KCADM" get clients -r master --config "$CONFIG" -q clientId="$client_id" --fields id --format csv --noquotes 2>/dev/null || true)
+
+                if [ -z "$client_uuid" ]; then
+                  echo "creating service-account client $client_id"
+                  client_uuid=$("$KCADM" create clients -r master --config "$CONFIG" \
+                    -s clientId="$client_id" -s enabled=true -s publicClient=false \
+                    -s serviceAccountsEnabled=true -s standardFlowEnabled=false -i)
+                  local sa_user_id
+                  sa_user_id=$("$KCADM" get "clients/$client_uuid/service-account-user" -r master --config "$CONFIG" --fields id --format csv --noquotes)
+                  "$KCADM" add-roles -r master --config "$CONFIG" --uusername "$sa_user_id" --cclientid itlusions-realm --rolename realm-admin \
+                    || echo "WARNING: role assignment for $client_id failed - verify itlusions-realm client exists and retry by hand, see README" >&2
+                else
+                  # Already exists - verify the Secret we currently have (if any) still
+                  # works against this client before trusting it.
+                  local needs_reset=true
+                  if [ -f "$stored_secret_file" ]; then
+                    local stored_secret
+                    stored_secret=$(cat "$stored_secret_file")
+                    if "$KCADM" config credentials --server "$KC_URL" --realm master --config /tmp/verify.config \
+                        --client "$client_id" --secret "$stored_secret" >/tmp/verify.log 2>&1; then
+                      needs_reset=false
+                    fi
+                    rm -f /tmp/verify.config
+                  fi
+                  if [ "$needs_reset" = true ]; then
+                    echo "$client_id's stored secret no longer works - regenerating"
+                  else
+                    return 0
+                  fi
+                fi
+
+                local new_secret
+                new_secret=$("$KCADM" create "clients/$client_uuid/client-secret" -r master --config "$CONFIG" -i 2>/dev/null \
+                  || "$KCADM" get "clients/$client_uuid/client-secret" -r master --config "$CONFIG" --fields value --format csv --noquotes)
+                printf '%s' "$client_id" > "/shared/out-${out_prefix}-id"
+                printf '%s' "$new_secret" > "/shared/out-${out_prefix}-secret"
+              }
+
+              # --- Step 2d: the existing general-automation service account ---
+              ensure_service_account_client "itl-keycloak-admin-service" "admin-service" "/shared/admin-service-secret-current"
+
+              # --- Step 2e: the dedicated kccli service account ---
+              {{- if .Values.keycloakConfig.kccli.enabled }}
+              ensure_service_account_client "{{ .Values.keycloakConfig.kccli.clientId }}" "kccli" "/shared/kccli-secret-current"
+              {{- end }}
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+            - name: tmp
+              mountPath: /tmp
+        # Step 3: kubectl-equipped again - persist whatever step 2 produced.
+        # create-or-update (apply) rather than create-only, since a verified
+        # identity may need its Secret value refreshed, not just created once.
+        - name: write-identity-secrets
+          image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              apply_secret() {
+                local name="$1"; shift
+                kubectl create secret generic "$name" -n {{ .Release.Namespace }} "$@" \
+                  --dry-run=client -o yaml | kubectl apply -f -
+              }
+              if [ -f /shared/out-standard-admin-user ]; then
+                apply_secret "{{ $standardAdminSecret }}" \
+                  --from-literal=username="$(cat /shared/out-standard-admin-user)" \
+                  --from-literal=password="$(cat /shared/out-standard-admin-pass)"
+              fi
+              if [ -f /shared/out-breakglass-user ]; then
+                apply_secret "{{ $breakglassSecret }}" \
+                  --from-literal=username="$(cat /shared/out-breakglass-user)" \
+                  --from-literal=password="$(cat /shared/out-breakglass-pass)"
+              fi
+              if [ -f /shared/out-admin-service-id ]; then
+                apply_secret "{{ $crName }}-admin" \
+                  --from-literal=client-id="$(cat /shared/out-admin-service-id)" \
+                  --from-literal=client-secret="$(cat /shared/out-admin-service-secret)"
+              fi
+              if [ -f /shared/out-kccli-id ]; then
+                apply_secret "{{ $kccliSecret }}" \
+                  --from-literal=client-id="$(cat /shared/out-kccli-id)" \
+                  --from-literal=client-secret="$(cat /shared/out-kccli-secret)"
+              fi
+          volumeMounts:
+            - name: shared
+              mountPath: /shared
+        # Step 4: apply realm-wide shared config (groups, the headplane-role
+        # client scope) idempotently. Does NOT touch per-app clients - see
+        # this file's own header comment and the chart README. Always uses
+        # the (now guaranteed-valid) admin-service client written just above.
+        - name: apply-realm-config
+          image: "{{ .Values.keycloakConfig.image.repository }}:{{ .Values.keycloakConfig.image.tag }}"
+          env:
+            - name: KEYCLOAK_URL
+              value: "https://{{ .Values.keycloak.hostname.hostname }}"
+            - name: KEYCLOAK_GRANTTYPE
+              value: "client_credentials"
+            - name: KEYCLOAK_CLIENTID
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-id
+            - name: KEYCLOAK_CLIENTSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-secret
+            - name: KEYCLOAK_LOGINREALM
+              value: "master"
+            # Client secret for the argocd client declared in itlusions-shared.yaml. The Secret is
+            # created by the ITL.Helm.Charts itlusions-argocd chart, in the keycloak namespace.
+            - name: ARGOCD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: argocd-oidc-secret
+                  key: clientSecret
+            - name: IMPORT_FILES_LOCATIONS
+              value: "/config/*"
+            # Without this, keycloak-config-cli treats ANY declared `groups:`
+            # list as the complete, authoritative set and deletes every
+            # other group in the realm - including ones it never created and
+            # has no business touching. Confirmed destructive live
+            # 2026-10-23: this deleted the pre-existing /itl-cluster-admin
+            # group (the one manifests/rbac/oidc-cluster-admin.yaml's
+            # ClusterRoleBinding grants cluster-admin to), locking the admin
+            # user out of kubectl until the group was manually recreated.
+            # no-delete makes this additive-only for groups, matching what
+            # this file's own groups: block was always supposed to do.
+            - name: IMPORT_MANAGED_GROUP
+              value: "no-delete"
+            # Clients: the shared realm file declares only a subset, so without no-delete the rest would go.
+            - name: IMPORT_MANAGED_CLIENT
+              value: "no-delete"
+            # Same reason for identity providers: this file declares only
+            # spire-trust, and the default (full) deleted the github and azure
+            # IdPs created in the admin console (2026-12-19), restored from backup.
+            - name: IMPORT_MANAGED_IDENTITY_PROVIDER
+              value: "no-delete"
+            - name: IMPORT_MANAGED_IDENTITY_PROVIDER_MAPPER
+              value: "no-delete"
+          volumeMounts:
+            - name: realm-config
+              mountPath: /config
+              readOnly: true
+      containers:
+        - name: done
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo keycloak-config job complete"]
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: shared
+          emptyDir: {}
+        - name: realm-config
+          configMap:
+            name: keycloak-realm-config
+{{- end }}

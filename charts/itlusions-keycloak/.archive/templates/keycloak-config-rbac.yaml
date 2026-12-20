@@ -1,0 +1,54 @@
+{{- if .Values.keycloakConfig.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-10"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keycloak-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-10"
+rules:
+  # Deliberately scoped to THIS namespace only - read the one-time bootstrap
+  # secret and the persistent identity secrets this job manages, and
+  # create/update (self-heal) those same ones. No RBAC into any other
+  # namespace - see this chart's README for why per-app client secrets
+  # (headscale-oidc-secret etc.) are NOT this Job's responsibility.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - "{{ include "itl.keycloak.tenants.crName" . }}-initial-admin"
+      - "{{ include "itl.keycloak.tenants.crName" . }}-admin"
+      - "{{ .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" (include "itl.keycloak.tenants.crName" .)) }}"
+      - "{{ .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" (include "itl.keycloak.tenants.crName" .)) }}"
+      - "{{ .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" (include "itl.keycloak.tenants.crName" .)) }}"
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keycloak-config
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-10"
+subjects:
+  - kind: ServiceAccount
+    name: keycloak-config
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: keycloak-config
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
