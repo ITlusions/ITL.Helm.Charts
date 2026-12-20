@@ -9,10 +9,10 @@ keycloak:
     vendor: postgres
     host: itl-keycloak-itlkc01-dev-pg-cluster-rw
     usernameSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: username
     passwordSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: password
 
   http:
