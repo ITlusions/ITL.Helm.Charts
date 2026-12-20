@@ -170,7 +170,7 @@ database:
   dumpBackup:
     enabled: false
     schedule: "0 2 * * *"
-    image: postgres:18
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     pvcName: keycloak-dump
     # Grandfather-father-son retention: every dump survives for retentionDailyDays;
     # past that, only Sunday's dump survives until retentionWeeklyDays; past
