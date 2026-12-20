@@ -1,0 +1,73 @@
+{{- if .Values.database.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-cluster
+  namespace: {{ .Release.Namespace }}
+spec:
+  instances: {{ .Values.database.instances | default 3 }}
+
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: "256MB"
+      effective_cache_size: "1GB"
+      maintenance_work_mem: "64MB"
+      checkpoint_completion_target: "0.5"
+      wal_buffers: "16MB"
+      default_statistics_target: "100"
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
+      work_mem: "4MB"
+      min_wal_size: "1GB"
+      max_wal_size: "4GB"
+      max_worker_processes: "8"
+      max_parallel_workers_per_gather: "2"
+      max_parallel_workers: "8"
+      max_parallel_maintenance_workers: "2"
+    shared_preload_libraries:
+      - "pg_stat_statements"
+
+  bootstrap:
+    initdb:
+      database: {{ .Values.database.name | default "keycloak" }}
+      owner: {{ .Values.database.username | default "keycloak" }}
+      secret:
+        name: keycloak-pg-owner
+      encoding: UTF8
+      localeCollate: "en_US.utf8"
+      localeCType: "en_US.utf8"
+
+  storage:
+    size: {{ .Values.database.storage.size | default "20Gi" }}
+    storageClass: {{ .Values.database.storage.storageClass | default "ha-dbs-lh" }}
+    resizeInUseVolumes: true
+
+  resources:
+    requests:
+      memory: {{ .Values.database.resources.requests.memory | default "256Mi" }}
+      cpu: {{ .Values.database.resources.requests.cpu | default "100m" }}
+    limits:
+      memory: {{ .Values.database.resources.limits.memory | default "1Gi" }}
+      cpu: {{ .Values.database.resources.limits.cpu | default "500m" }}
+
+  {{- if .Values.database.backup.enabled }}
+  backup:
+    barmanObjectStore:
+      destinationPath: {{ .Values.database.backup.destinationPath | quote }}
+      s3Credentials:
+        accessKeyId:
+          name: {{ .Values.database.backup.s3Credentials.secretName }}
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: {{ .Values.database.backup.s3Credentials.secretName }}
+          key: SECRET_ACCESS_KEY
+      wal:
+        retention: {{ .Values.database.backup.walRetention | default "7d" }}
+      data:
+        retention: {{ .Values.database.backup.dataRetention | default "30d" }}
+        jobs: {{ .Values.database.backup.jobs | default 1 }}
+  {{- end }}
+
+  primaryUpdateStrategy: unsupervised
+{{- end }}
