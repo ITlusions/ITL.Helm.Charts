@@ -136,11 +136,6 @@ keycloak:
     enabled:
       - client-admin-api:v2
 
-# Legacy single-instance PostgreSQL (templates/pg.yaml, Service postgres-db). Off by default: all tenants
-# use the CNPG cluster, keycloak.db.host <crName>-pg-cluster-rw. Enable only to render the legacy resources.
-legacyPostgres:
-  enabled: false
-
 # Database Configuration
 database:
   enabled: true
@@ -154,9 +149,6 @@ database:
   storage:
     size: 10Gi
     storageClass: ha-dbs-lh
-  # PVC size for the legacy postgres StatefulSet (templates/pg.yaml), used only when legacyPostgres.enabled.
-  legacyStorage:
-    size: 50Gi
     
   # Resource limits
   resources:

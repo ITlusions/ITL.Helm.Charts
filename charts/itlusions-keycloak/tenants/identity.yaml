@@ -36,9 +36,6 @@ ingress:
         - path: /
           pathType: ImplementationSpecific
 
-legacyPostgres:
-  enabled: false
-
 database:
   enabled: true
   instances: 1
@@ -47,8 +44,6 @@ database:
   storage:
     size: 2Gi
     storageClass: standard
-  legacyStorage:
-    size: 2Gi
   resources:
     requests:
       memory: 256Mi
