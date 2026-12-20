@@ -1,0 +1,21 @@
+NOTES:
+-----
+
+Thank you for installing the Keycloak Helm chart!
+
+To retrieve the initial admin credentials for your Keycloak instance, run the following commands after deployment:
+
+Get the admin username:
+    kubectl get secret -n {{ .Release.Namespace }} {{ include "itl.keycloak.tenants.crName" . }}-initial-admin -o jsonpath='{.data.username}' | base64 --decode
+
+Get the admin password:
+    kubectl get secret -n {{ .Release.Namespace }} {{ include "itl.keycloak.tenants.crName" . }}-initial-admin -o jsonpath='{.data.password}' | base64 --decode
+
+This secret is created by the Keycloak Operator itself (not this chart) only
+while no admin user exists yet - it's removed once you've logged in and the
+operator detects a real admin account.
+
+Use these credentials to log in to the Keycloak admin console.
+
+---
+Niels Weistra @ ITLusions
