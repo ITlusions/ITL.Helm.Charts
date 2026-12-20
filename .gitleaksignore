@@ -1,0 +1,5 @@
+# False positives: tlsSecret holds a Kubernetes Secret name, not a credential.
+c9b0313d21ebc87e1ac221bb1ef90d98622f2228:charts/itlusions-keycloak/.archive/tenants/itlkc01.yaml:generic-api-key:87
+c2242c056cb7a712b44666b406d716516faeb08b:charts/itlusions-keycloak/tenants/itlkc01.yaml:generic-api-key:87
+c2242c056cb7a712b44666b406d716516faeb08b:charts/itlusions-keycloak/ci/itlkc01-values.yaml:generic-api-key:87
+
