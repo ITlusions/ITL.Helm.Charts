@@ -140,7 +140,7 @@ spec:
               mountPath: /shared
         # Step 4: truststore for the Java realm-config tool, built from the Keycloak CA with keytool.
         - name: build-truststore
-          image: "{{ .Values.keycloak.image | default "quay.io/keycloak/keycloak:26.8.1" }}"
+          image: "{{ .Values.keycloak.image | default "quay.io/keycloak/keycloak:26.8.4" }}"
           command: ["/bin/sh", "-c"]
           args:
             - |
