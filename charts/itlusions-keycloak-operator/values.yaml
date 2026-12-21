@@ -4,6 +4,11 @@ namespace: keycloak-operator
 # limit it to its own namespace, which is not where the Keycloak CR lives.
 watchNamespaces: "itl-keycloak"
 
+# Namespaces the KeycloakOIDCClient controller reconciles. An explicit list on purpose: any namespace
+# listed here can create clients in the shared itlusions realm. Add a namespace only when its client is
+# approved. Other controllers keep watchNamespaces.
+oidcClientWatchNamespaces: "itl-keycloak,itl-website"
+
 # Keycloak operator. Cluster-wide: install in one release only.
 image:
   repository: quay.io/keycloak/keycloak-operator

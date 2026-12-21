@@ -385,7 +385,7 @@ spec:
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKCONTROLLER_NAMESPACES
               value: {{ .Values.watchNamespaces | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKOIDCCLIENTCONTROLLER_NAMESPACES
-              value: {{ .Values.watchNamespaces | quote }}
+              value: {{ .Values.oidcClientWatchNamespaces | quote }}
           ports:
             - name: http
               containerPort: 8080
