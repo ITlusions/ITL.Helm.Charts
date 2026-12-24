@@ -5,8 +5,5 @@
   "public": false,
   "default_permissions": {
     "organization_self_hosted_runners": "write"
-  },
-  "hook_attributes": {
-    "active": false
   }
 }
