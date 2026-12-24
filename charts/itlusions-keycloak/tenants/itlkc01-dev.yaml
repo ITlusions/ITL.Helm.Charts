@@ -7,12 +7,11 @@ keycloak:
 
   db:
     vendor: postgres
-    host: postgres-db
     usernameSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: username
     passwordSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: password
 
   http:

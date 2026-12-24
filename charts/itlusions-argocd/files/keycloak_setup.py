@@ -4,7 +4,7 @@ Two modes, chosen with MODE:
 
 - check (default): read only. Verifies the clients, the client-role mapper, the client scope,
   attachments, fullScopeAllowed and realm roles with their composites. Exits 1 and lists
-  everything missing. Use this when the objects are defined in ITL.Keycloak.Tenants.
+  everything missing. Use this when the objects are defined in the realm config in ITL.Helm.Charts.
 - ensure: creates whatever is missing, then verifies. Idempotent.
 
 Requires a master-realm client with view-clients, manage-clients and manage-realm in REALM.
@@ -29,6 +29,9 @@ CLIENT_ROLES = [r for r in os.environ["CLIENT_ROLES"].split(",") if r]
 ARGOCD_CLIENT_SECRET = os.environ.get("ARGOCD_CLIENT_SECRET", "")
 ARGOCD_HOSTNAME = os.environ["ARGOCD_HOSTNAME"]
 CLI_REDIRECT_URI = os.environ["CLI_REDIRECT_URI"]
+# itlc clients: "client:role" pairs, each public and allowed only its own argocd client role.
+ITLC_CLIENTS = dict(pair.split(":", 1) for pair in os.environ.get("ITLC_CLIENTS", "").split(",") if pair)
+ITLC_REDIRECT_URIS = [uri for uri in os.environ.get("ITLC_REDIRECT_URIS", "").split(",") if uri]
 SCOPE_NAME = os.environ["SCOPE_NAME"]
 CLAIM_NAME = os.environ["CLAIM_NAME"]
 REALM_ROLE_MAP = [pair.split(":", 1) for pair in os.environ["REALM_ROLE_MAP"].split(",") if pair]
@@ -44,6 +47,14 @@ MAPPER_CONFIG = {
     "id.token.claim": "true",
     "access.token.claim": "true",
     "userinfo.token.claim": "false",
+}
+# Argo CD accepts only tokens whose audience includes its own client id, so the itlc tokens
+# (issued to argocd-read, -write and -admin) need argocd added to aud.
+AUDIENCE_MAPPER_NAME = f"{SCOPE_NAME}-audience"
+AUDIENCE_MAPPER_CONFIG = {
+    "included.client.audience": CLIENT_ROLE_OWNER,
+    "id.token.claim": "false",
+    "access.token.claim": "true",
 }
 ENSURE = MODE == "ensure"
 missing = []
@@ -100,7 +111,7 @@ def wait_for_client(token, client_id):
 
 
 def desired_clients():
-    """Settings for the two Argo CD clients. Mirrors the realm file in ITL.Keycloak.Tenants."""
+    """Settings for the Argo CD clients: the web UI, the CLI, and the itlc clients."""
     web = {
         "clientId": "argocd", "name": "Argo CD web UI", "enabled": True, "protocol": "openid-connect",
         "publicClient": False, "clientAuthenticatorType": "client-secret", "secret": ARGOCD_CLIENT_SECRET,
@@ -115,7 +126,16 @@ def desired_clients():
         "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False, "fullScopeAllowed": False,
         "redirectUris": [CLI_REDIRECT_URI],
     }
-    return {"argocd": web, "argocd-cli": cli}
+    desired = {"argocd": web, "argocd-cli": cli}
+    for name in ITLC_CLIENTS:
+        desired[name] = {
+            "clientId": name, "name": f"Argo CD {name.split('-', 1)[1]} (itlc)", "enabled": True,
+            "protocol": "openid-connect", "publicClient": True, "standardFlowEnabled": True,
+            "implicitFlowEnabled": False, "directAccessGrantsEnabled": False,
+            "serviceAccountsEnabled": False, "fullScopeAllowed": False,
+            "redirectUris": ITLC_REDIRECT_URIS,
+        }
+    return desired
 
 
 def ensure_clients(token):
@@ -165,6 +185,37 @@ def ensure_clients(token):
                         print(f"Created client role {role!r} on {client_id!r}")
 
 
+def ensure_itlc_scope_mappings(token):
+    """Each itlc client may carry only its own argocd client role (fullScopeAllowed is off)."""
+    owner_uuid = find_client_uuid(token, CLIENT_ROLE_OWNER)
+    if owner_uuid is None:
+        missing.append(f"client {CLIENT_ROLE_OWNER!r} (needed for the itlc scope mappings)")
+        return
+    _, owner_roles = admin("GET", f"/clients/{owner_uuid}/roles", token)
+    for client_id, role in ITLC_CLIENTS.items():
+        uuid = find_client_uuid(token, client_id)
+        if uuid is None:
+            missing.append(f"client {client_id!r}")
+            continue
+        _, mapped = admin("GET", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token)
+        mapped = mapped or []
+        mapped_names = {r["name"] for r in mapped}
+        if mapped_names == {role}:
+            continue
+        if not ENSURE:
+            missing.append(f"{client_id!r} scope mapping to only the {role!r} role on {CLIENT_ROLE_OWNER!r}")
+            continue
+        extra = [r for r in mapped if r["name"] != role]
+        if extra:
+            admin("DELETE", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token, body=extra)
+        if role not in mapped_names:
+            rep = next((r for r in owner_roles if r["name"] == role), None)
+            if rep is None:
+                raise RuntimeError(f"client role {role!r} does not exist on {CLIENT_ROLE_OWNER!r}")
+            admin("POST", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token, body=[rep])
+        print(f"Set scope mapping of {client_id!r} to the {role!r} role")
+
+
 def find_scope(token):
     _, scopes = admin("GET", "/client-scopes", token)
     return next((s for s in scopes if s["name"] == SCOPE_NAME), None)
@@ -199,6 +250,24 @@ def ensure_client_scope(token):
                 payload["id"] = existing["id"]
                 admin("PUT", f"/client-scopes/{scope_id}/protocol-mappers/models/{existing['id']}", token, body=payload)
             print(f"Wrote client-role mapper for claim {CLAIM_NAME!r}")
+
+    aud_existing = next((m for m in mappers if m["name"] == AUDIENCE_MAPPER_NAME), None)
+    aud_matches = aud_existing is not None and all(
+        str(aud_existing["config"].get(key, "")).lower() == str(value).lower()
+        for key, value in AUDIENCE_MAPPER_CONFIG.items()
+    )
+    if not aud_matches:
+        if not ENSURE:
+            missing.append(f"audience mapper {AUDIENCE_MAPPER_NAME!r} adding {CLIENT_ROLE_OWNER!r} to aud")
+        else:
+            payload = {"name": AUDIENCE_MAPPER_NAME, "protocol": "openid-connect",
+                       "protocolMapper": "oidc-audience-mapper", "config": AUDIENCE_MAPPER_CONFIG}
+            if aud_existing is None:
+                admin("POST", f"/client-scopes/{scope_id}/protocol-mappers/models", token, body=payload)
+            else:
+                payload["id"] = aud_existing["id"]
+                admin("PUT", f"/client-scopes/{scope_id}/protocol-mappers/models/{aud_existing['id']}", token, body=payload)
+            print(f"Wrote audience mapper {AUDIENCE_MAPPER_NAME!r}")
 
     # fullScopeAllowed is off on the Argo CD clients, so Keycloak only puts client roles in a token
     # when the scope maps them. Without this mapping the argocd_roles claim is always empty.
@@ -268,6 +337,7 @@ def main():
     ensure_clients(token)
     if DO_CLIENT_SCOPE:
         ensure_client_scope(token)
+        ensure_itlc_scope_mappings(token)
     else:
         print("Client scope step disabled")
     if DO_REALM_ROLES:
@@ -275,7 +345,7 @@ def main():
     else:
         print("Realm role step disabled")
     if missing:
-        print("MISSING in Keycloak (define them in ITL.Keycloak.Tenants, or set mode to ensure):", file=sys.stderr)
+        print("MISSING in Keycloak (define them in the realm config in ITL.Helm.Charts, or set mode to ensure):", file=sys.stderr)
         for item in missing:
             print(f"  - {item}", file=sys.stderr)
         sys.exit(1)

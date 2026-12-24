@@ -55,7 +55,7 @@ spec:
             - name: MODE
               value: {{ .Values.setup.job.mode | quote }}
             - name: CLIENT_IDS
-              value: {{ printf "%s,%s" .Values.keycloak.clientId .Values.keycloak.cliClientId | quote }}
+              value: {{ $ids := list .Values.keycloak.clientId .Values.keycloak.cliClientId }}{{ range .Values.setup.itlcClients }}{{ $ids = append $ids (index (split ":" .) "_0") }}{{ end }}{{ join "," $ids | quote }}
             - name: CLIENT_ROLE_OWNER
               value: {{ .Values.keycloak.clientId | quote }}
             - name: CLIENT_ROLES
@@ -64,6 +64,10 @@ spec:
               value: {{ .Values.hostname | quote }}
             - name: CLI_REDIRECT_URI
               value: {{ .Values.keycloak.cliRedirectUri | quote }}
+            - name: ITLC_CLIENTS
+              value: {{ join "," .Values.setup.itlcClients | quote }}
+            - name: ITLC_REDIRECT_URIS
+              value: {{ join "," .Values.keycloak.itlcRedirectUris | quote }}
             - name: ARGOCD_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:

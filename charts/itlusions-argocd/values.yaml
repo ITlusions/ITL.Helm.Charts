@@ -6,8 +6,9 @@
 # argocd-roles writes those client roles to the argocd_roles claim, and Argo CD matches
 # its RBAC rules against that claim. See ITL.K8s/docs/3-authentication/3.8-claim-based-access.md.
 #
-# The realm roles, composites and client scope are defined in ITL.Keycloak.Tenants
-# (files/realm-config/itlusions-shared.yaml). This chart creates only the client.
+# The realm roles, composites and client scope are defined in the realm config in
+# ITL.Helm.Charts (charts/itlusions-keycloak/.archive/files/realm-config/itlusions-shared.yaml).
+# This chart creates only the client.
 
 # Public hostnames. The ingress, redirect, certificate and Keycloak client read these.
 # The upstream subchart's configs.cm.url (below) cannot reference them, so it repeats
@@ -110,6 +111,12 @@ keycloak:
   clientId: argocd
   cliClientId: argocd-cli
   cliRedirectUri: "http://localhost:8085/auth/callback"
+  # Loopback redirects for the itlc clients (argocd-read, -write, -admin). Public clients, PKCE.
+  itlcRedirectUris:
+    - "http://localhost:8765/callback"
+    - "http://localhost:8766/callback"
+    - "http://localhost:8767/callback"
+    - "http://localhost:8768/callback"
   # Client roles on the argocd client. The realm roles use them as composites.
   roles:
     - admin
@@ -125,26 +132,34 @@ keycloak:
   url: "https://sts.itlusions.com"
 
 # Keycloak objects that the KeycloakOIDCClient CRD cannot express. Each step is its own switch.
-# Default: pre-created in ITL.Keycloak.Tenants, and the Job only checks them (mode: check).
+# Default: pre-created in the realm config in ITL.Helm.Charts, and the Job only checks them (mode: check).
 setup:
   job:
     # Post-install/post-upgrade Job. Turn off to skip all checks.
     enabled: true
-    # check: read only, fails listing what is missing. ensure: creates what is missing and sets the
-    # argocd client secret in Keycloak to argocd-oidc-secret. ensure is the default so that every
-    # helm upgrade removes drift between the cluster secret and Keycloak.
-    mode: ensure
+    # check: read only, fails listing what is missing or different. The Argo CD clients, realm roles
+    # and argocd-roles scope are owned by the realm config in ITL.Helm.Charts (itlusions-keycloak),
+    # so the Job only verifies them. ensure: creates what is missing and sets the argocd client
+    # secret in Keycloak to argocd-oidc-secret. Use ensure only if the realm config is not applied.
+    mode: check
     image: "python:3.12-slim@sha256:83a3d520b9b3bb2e3e81f8fec33f263e4f51c64f08673e16aba0830a2d4a5a4b"
     # Secret with keys client-id and client-secret for a master-realm client that can manage
     # clients and realm roles in the itlusions realm.
     adminSecretName: ci-bootstrap-admin-secret
+  # itlc clients as "client:role" pairs. Each is public and may carry only its own argocd client role.
+  itlcClients:
+    - "argocd-read:viewer"
+    - "argocd-write:developer"
+    - "argocd-admin:admin"
   clientScope:
-    # argocd-roles scope, its client-role mapper, default-scope attachment, fullScopeAllowed off.
+    # Check only (mode: check): verifies the argocd-roles scope, its client-role mapper, the scope
+    # mapping, the default-scope attachment and fullScopeAllowed off. Owned by the realm config.
     enabled: true
     name: argocd-roles
     claim: argocd_roles
   realmRoles:
-    # itl-argocd-* realm roles, each with its client role as a composite.
+    # Check only (mode: check): verifies the itl-argocd-* realm roles and their composites.
+    # Owned by the realm config.
     enabled: true
     # realm role : client role on keycloak.clientId
     map:

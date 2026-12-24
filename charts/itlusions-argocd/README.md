@@ -8,13 +8,13 @@ The access model is described in `ITL.K8s/docs/3-authentication/3.8-claim-based-
 
 - Argo CD (through the `argo-cd` dependency), with `configs.cm.oidc.config` pointing at `https://sts.itlusions.com/realms/itlusions`.
 - RBAC in `configs.rbac`: the `argocd_roles` claim is matched to `admin`, `developer` and `viewer`, which map to the Argo CD roles `role:admin`, `role:developer` and `role:readonly`.
-- The Keycloak clients `argocd` and `argocd-cli` are defined in `ITL.Keycloak.Tenants`, not here. The chart's setup Job checks that they exist.
+- The Keycloak clients `argocd` and `argocd-cli` are defined in the realm config in `ITL.Helm.Charts` (`charts/itlusions-keycloak/.archive/files/realm-config/itlusions-shared.yaml`), not in this chart. The chart's setup Job checks that they exist.
 - A Traefik `IngressRoute` for `argocd.itlusions.nl`, plus `argocd.itlusions.com` redirected to the `.nl` host by the `redirect-to-nl` Middleware.
 - A cert-manager `Certificate` for both hostnames, issued by `letsencrypt-issuer`.
 
 ## What the chart does not create
 
-- The Keycloak clients, realm roles, composites and the `argocd-roles` client scope. These are defined in `ITL.Keycloak.Tenants` (`files/realm-config/itlusions-shared.yaml`).
+- The Keycloak clients, realm roles, composites and the `argocd-roles` client scope. These are defined in the realm config in `ITL.Helm.Charts` (`charts/itlusions-keycloak/.archive/files/realm-config/itlusions-shared.yaml`).
 - The client secret. Create the Secret `argocd-oidc-secret` (key `clientSecret`) in both the `itl-keycloak` and `argocd` namespaces before installing.
 
 ## Install
