@@ -83,13 +83,19 @@ The OIDC client secret and the session secret are generated on install and kept 
 Tested: the app with pytest against a fake GitHub API and a fake Secret store (`setup/app/test_app.py`), and ARC 0.15.1 starting its listener after an empty Secret is filled. Not tested: a real App creation and installation through the page.
 
 
+## Network isolation
+
+`networkPolicy.enabled` (default `true`) blocks inbound traffic to runner pods and allows outbound traffic only to cluster DNS and public addresses. Add internal services that jobs need to `networkPolicy.extraEgress`.
+
+If public repositories may use the runners, require approval for all external contributors, and read changes under `.github/` before approving. The policy limits the damage of a malicious job; a container is not a hard boundary.
+
 ## Using the runners in workflows
 
 ```
 runs-on: [<label>, ...]
 ```
 
-Use the labels from `runners.scaleSetLabels`, or the scale set name if no labels are set. Only let private repositories run on these runners. A pull request in a public repository could otherwise run code on the cluster.
+Use the labels from `runners.scaleSetLabels`, or the scale set name if no labels are set. Prefer private repositories: a pull request in a public repository can run its own code on these runners.
 
 ## Values
 

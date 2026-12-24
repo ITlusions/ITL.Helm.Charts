@@ -40,6 +40,18 @@ setupPage:
     clientSecretName: "runner-setup-oidc-secret"
     clientSecretKey: "clientSecret"
 
+# Keeps runner pods away from the cluster and private networks. Needs a CNI that enforces NetworkPolicy.
+networkPolicy:
+  enabled: true
+  blockedCidrs:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+  # Extra egress rules, for internal services that jobs really need.
+  extraEgress: []
+
 runners:
   enabled: true
   # Organization or repository URL the runners register with. Placeholder: override it per install.
