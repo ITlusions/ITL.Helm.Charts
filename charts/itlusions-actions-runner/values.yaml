@@ -6,6 +6,8 @@ setupPage:
   enabled: false
   # Image built from setup/Dockerfile. Pin by digest once it is pushed to a registry. Required when enabled.
   image: ""
+  # Pull secrets for a private registry, e.g. [{name: <secret-name>}].
+  imagePullSecrets: []
   # Public hostname of the setup page. Required when enabled.
   hostname: ""
   # TLS secret for the hostname, issued by cert-manager. Required when enabled.

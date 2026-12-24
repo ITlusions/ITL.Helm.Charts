@@ -1,4 +1,6 @@
 """Tests for the setup page app. Run with pytest from setup/app/."""
+import base64
+import json
 import pathlib
 
 import pytest
@@ -25,6 +27,15 @@ def page(tmp_path, monkeypatch):
     flask_app = appmod.create_app(cfg)
     flask_app.config["TESTING"] = True
     return flask_app
+
+
+def keycloak_token(name, roles):
+    """Token response as Keycloak sends it: roles only inside the access token."""
+    body = base64.urlsafe_b64encode(
+        json.dumps({"realm_access": {"roles": roles}}).encode()
+    ).decode().rstrip("=")
+    return {"access_token": f"header.{body}.signature",
+            "userinfo": {"preferred_username": name}}
 
 
 def set_user(client, roles):
@@ -81,18 +92,14 @@ def test_login_redirects_to_issuer(page, monkeypatch):
 def test_callback_rejects_missing_role(page, monkeypatch):
     # Replace the token exchange so no network call is made.
     client = page.extensions["authlib.integrations.flask_client"].keycloak
-    monkeypatch.setattr(client, "authorize_access_token", lambda *a, **kw: {
-        "userinfo": {"preferred_username": "bob", "realm_access": {"roles": ["viewer"]}}
-    })
+    monkeypatch.setattr(client, "authorize_access_token", lambda *a, **kw: keycloak_token("bob", ["viewer"]))
     r = page.test_client().get("/setup/callback")
     assert r.status_code == 403
 
 
 def test_callback_accepts_role_and_sets_session(page, monkeypatch):
     client = page.extensions["authlib.integrations.flask_client"].keycloak
-    monkeypatch.setattr(client, "authorize_access_token", lambda *a, **kw: {
-        "userinfo": {"preferred_username": "alice", "realm_access": {"roles": ["itl-runner-admin"]}}
-    })
+    monkeypatch.setattr(client, "authorize_access_token", lambda *a, **kw: keycloak_token("alice", ["itl-runner-admin"]))
     c = page.test_client()
     r = c.get("/setup/callback")
     assert r.status_code == 302

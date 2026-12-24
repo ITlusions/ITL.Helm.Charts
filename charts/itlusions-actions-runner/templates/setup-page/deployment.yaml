@@ -19,6 +19,10 @@ spec:
         app.kubernetes.io/part-of: itlusions-actions-runner
         app.kubernetes.io/component: setup-page
     spec:
+      {{- with .Values.setupPage.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:

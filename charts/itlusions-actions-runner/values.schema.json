@@ -8,6 +8,7 @@
       "properties": {
         "enabled": {"type": "boolean"},
         "image": {"type": "string"},
+        "imagePullSecrets": {"type": "array", "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}},
         "hostname": {"type": "string"},
         "tlsSecretName": {"type": "string"},
         "sessionSecretName": {"type": "string", "minLength": 1},

@@ -3,6 +3,8 @@
 Serves setup.html behind an OpenID Connect login (Keycloak). Only users with the
 configured realm role may open it. All routes live under /setup.
 """
+import base64
+import json
 import os
 
 from authlib.integrations.flask_client import OAuth
@@ -15,6 +17,20 @@ def has_role(claims, role):
     """True when the token's realm_access.roles contains role."""
     roles = (claims or {}).get("realm_access", {}).get("roles", [])
     return role in roles
+
+
+def access_token_claims(token):
+    """Payload of the access token.
+
+    Keycloak puts realm_access in the access token only, not in the ID token or
+    userinfo. The token comes straight from the token endpoint over TLS with
+    client authentication, so its signature is not checked again here.
+    """
+    try:
+        payload = token["access_token"].split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (KeyError, IndexError, ValueError):
+        return {}
 
 
 def create_app(config=None):
@@ -82,11 +98,11 @@ def create_app(config=None):
     @app.get(PREFIX + "/callback")
     def callback():
         token = oauth.keycloak.authorize_access_token()
-        claims = token.get("userinfo") or {}
+        claims = access_token_claims(token)
         if not has_role(claims, cfg["ALLOWED_ROLE"]):
             abort(403)
         session["user"] = {
-            "name": claims.get("preferred_username", ""),
+            "name": (token.get("userinfo") or {}).get("preferred_username", ""),
             "claims": {"realm_access": claims.get("realm_access", {})},
         }
         return redirect(PREFIX + "/")

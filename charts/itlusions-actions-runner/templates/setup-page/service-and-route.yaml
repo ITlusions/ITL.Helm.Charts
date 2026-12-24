@@ -20,8 +20,6 @@ kind: IngressRoute
 metadata:
   name: {{ include "itlusions-actions-runner.setupPage.name" . }}
   namespace: {{ .Release.Namespace }}
-  annotations:
-    cert-manager.io/cluster-issuer: {{ .Values.setupPage.ingress.clusterIssuer | quote }}
 spec:
   entryPoints:
     {{- range .Values.setupPage.ingress.entryPoints }}
