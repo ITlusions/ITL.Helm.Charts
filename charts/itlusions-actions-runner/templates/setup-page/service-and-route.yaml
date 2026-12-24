@@ -28,8 +28,10 @@ spec:
     - {{ . }}
     {{- end }}
   routes:
-    - match: Host(`{{ .Values.setupPage.hostname }}`)
+    - match: Host(`{{ .Values.setupPage.hostname }}`) && PathPrefix(`/setup`)
       kind: Rule
+      middlewares:
+        - name: {{ include "itlusions-actions-runner.setupPage.name" . }}-internal-only
       services:
         - name: {{ include "itlusions-actions-runner.setupPage.name" . }}
           port: 80

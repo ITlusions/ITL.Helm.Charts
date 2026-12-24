@@ -15,7 +15,7 @@ spec:
     enabled: true
     loginFlows: ["STANDARD"]
     redirectUris:
-      - {{ printf "https://%s/oauth2/callback" .Values.setupPage.hostname | quote }}
+      - {{ printf "https://%s/setup/callback" .Values.setupPage.hostname | quote }}
     webOrigins:
       - {{ printf "https://%s" .Values.setupPage.hostname | quote }}
     auth:

@@ -18,59 +18,43 @@ spec:
         app.kubernetes.io/name: {{ include "itlusions-actions-runner.setupPage.name" . }}
         app.kubernetes.io/part-of: itlusions-actions-runner
         app.kubernetes.io/component: setup-page
-      annotations:
-        # Restart the pod when the page content changes.
-        checksum/setup-page: {{ printf "%s%s" (.Files.Get "setup/setup.html") (.Files.Get "setup/manifest.json") | sha256sum }}
     spec:
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: oauth2-proxy
+        - name: setup-page
           image: {{ .Values.setupPage.image | quote }}
-          args:
-            - --http-address=0.0.0.0:4180
-            - --provider=keycloak-oidc
-            - --oidc-issuer-url={{ .Values.setupPage.keycloak.issuerUrl }}
-            - --client-id={{ .Values.setupPage.keycloak.clientId }}
-            - --redirect-url=https://{{ .Values.setupPage.hostname }}/oauth2/callback
-            - --allowed-role={{ .Values.setupPage.keycloak.allowedRole }}
-            - --email-domain=*
-            - --upstream=file:///srv/setup
-            - --cookie-secure=true
-            - --reverse-proxy=true
-            - --skip-provider-button=true
-            - --pass-user-headers=false
           env:
-            - name: OAUTH2_PROXY_CLIENT_SECRET
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.setupPage.sessionSecretName }}
+                  key: session-secret
+            - name: OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.setupPage.keycloak.clientSecretName }}
                   key: {{ .Values.setupPage.keycloak.clientSecretKey }}
-            - name: OAUTH2_PROXY_COOKIE_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.setupPage.cookieSecretName }}
-                  key: cookie-secret
+            - name: OIDC_ISSUER_URL
+              value: {{ .Values.setupPage.keycloak.issuerUrl | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .Values.setupPage.keycloak.clientId | quote }}
+            - name: PUBLIC_BASE_URL
+              value: {{ printf "https://%s" .Values.setupPage.hostname | quote }}
+            - name: ALLOWED_ROLE
+              value: {{ .Values.setupPage.keycloak.allowedRole | quote }}
           ports:
             - name: http
-              containerPort: 4180
+              containerPort: 8080
           readinessProbe:
             httpGet:
-              path: /ping
+              path: /setup/healthz
               port: http
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          volumeMounts:
-            - name: setup-page
-              mountPath: /srv/setup
-              readOnly: true
-      volumes:
-        - name: setup-page
-          configMap:
-            name: {{ include "itlusions-actions-runner.setupPage.name" . }}
 {{- end }}

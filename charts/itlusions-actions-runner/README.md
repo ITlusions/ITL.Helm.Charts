@@ -40,13 +40,19 @@ On a kind cluster (Kubernetes v1.35) with the official controller 0.15.1: the ch
 - Scale set name: defaults to the release name. Set `runners.runnerScaleSetName` to override it.
 - Controller: upstream finds the installed controller through the label `app.kubernetes.io/part-of=gha-rs-controller`. This works with `helm install`, not `helm template`. Set `runners.controllerServiceAccount.name` and `.namespace` only if several controllers run or discovery fails.
 
-## Setup page (behind Keycloak login)
+## Setup page (internal only, Keycloak login)
 
-`setupPage.enabled=true` serves `setup/setup.html` behind oauth2-proxy (v7.13.0, pinned by digest). Access requires the realm role `setupPage.keycloak.allowedRole` (default `itl-runner-admin`).
+`setupPage.enabled=true` deploys a small Flask app (`setup/app/app.py`) that serves `setup/setup.html` at `https://<hostname>/setup`. It does its own OpenID Connect login against Keycloak. There is no external auth proxy.
+
+Access rules:
+- Reachable only from the source ranges in `setupPage.allowedSourceRanges` (Traefik ipAllowList).
+- Requires login. The user must hold the realm role `setupPage.keycloak.allowedRole` (default `itl-runner-admin`). Other users get a 403.
+- The session cookie is secure, HTTP-only, and signed with a key generated on install.
 
 Requirements outside this chart:
-- The realm role `itl-runner-admin` must exist in ITL.Keycloak.Tenants (`files/realm-config/itlusions-shared.yaml`). This chart does not create the role.
-- The chart creates the KeycloakOIDCClient `setupPage.keycloak.clientId`. The Keycloak Operator must be running.
+- Build and push the image: `docker build -t <registry>/itl-runner-setup:<tag> charts/itlusions-actions-runner/setup`, then set `setupPage.image`.
+- The realm role `itl-runner-admin` must exist in ITL.Keycloak.Tenants (`files/realm-config/itlusions-shared.yaml`). This chart does not create it.
+- The chart creates the KeycloakOIDCClient `setupPage.keycloak.clientId` with the redirect `https://<hostname>/setup/callback`. The Keycloak Operator must be running.
 - A TLS certificate for `setupPage.hostname`, issued by cert-manager (`setupPage.ingress.clusterIssuer`).
 
 Install with the setup page:
@@ -55,18 +61,21 @@ Install with the setup page:
 helm upgrade --install <release> charts/itlusions-actions-runner -n <namespace> \
   -f <values>.yaml \
   --set setupPage.enabled=true \
+  --set setupPage.image=<registry>/itl-runner-setup:<tag> \
   --set setupPage.hostname=<host> \
   --set setupPage.tlsSecretName=<tls-secret> \
   --set setupPage.ingress.clusterIssuer=<issuer> \
   --set setupPage.keycloak.keycloakCRName=<keycloak-cr> \
   --set setupPage.keycloak.namespace=<keycloak-namespace> \
   --set setupPage.keycloak.realm=<realm> \
-  --set setupPage.keycloak.issuerUrl=https://<sso-host>/realms/<realm>
+  --set setupPage.keycloak.issuerUrl=https://<sso-host>/realms/<realm> \
+  --set 'setupPage.allowedSourceRanges={<cidr>}'
 ```
 
-The OIDC client secret and the cookie secret are generated on install and kept across upgrades through `lookup`. They are not stored in values.yaml.
+The OIDC client secret and the session secret are generated on install and kept across upgrades through `lookup`. They are not stored in values.yaml.
 
-Not tested: the login flow against a real Keycloak, and whether oauth2-proxy serves the `file://` upstream correctly at `/`.
+Tested: the app's routes (health, anonymous redirect, role gate, login redirect, callback, logout) with 9 pytest tests using a fake issuer (`setup/app/test_app.py`). The container image builds and runs as uid 65532. Not tested: the login against a real Keycloak, and the setup page on a cluster.
+
 
 ## Using the runners in workflows
 

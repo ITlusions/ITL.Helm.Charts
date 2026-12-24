@@ -1,16 +1,19 @@
 # All values are empty or placeholders. Set them per install (--set or your own values file).
 
-# Setup page behind Keycloak login (oauth2-proxy). Off by default.
+# Setup page: a Flask app with OpenID Connect login (Keycloak), served under /setup.
+# Off by default.
 setupPage:
   enabled: false
-  # oauth2-proxy v7.13.0, pinned by digest.
-  image: "quay.io/oauth2-proxy/oauth2-proxy@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954"
+  # Image built from setup/Dockerfile. Pin by digest once it is pushed to a registry. Required when enabled.
+  image: ""
   # Public hostname of the setup page. Required when enabled.
   hostname: ""
   # TLS secret for the hostname, issued by cert-manager. Required when enabled.
   tlsSecretName: ""
-  # Holds the oauth2-proxy cookie secret. Generated on install, kept on upgrade.
-  cookieSecretName: "runner-setup-cookie"
+  # Holds the Flask session signing key. Generated on install, kept on upgrade.
+  sessionSecretName: "runner-setup-session"
+  # Source IP ranges allowed to reach /setup (internal network only). Required when enabled.
+  allowedSourceRanges: []
   ingress:
     entryPoints:
       - websecure
