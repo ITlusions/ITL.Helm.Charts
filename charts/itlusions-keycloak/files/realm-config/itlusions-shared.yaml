@@ -182,6 +182,9 @@ identityProviderMappers:
 # client that actually performs the exchange on the demo's behalf.
 roles:
   realm:
+    # Gate for the Actions runner GitHub App setup page. Assign members by hand.
+    - name: itl-runner-admin
+      description: Access to the Actions runner setup page
     # Platform realm roles for Argo CD. Each one holds the argocd client role as a composite,
     # so a user with the realm role gets that client role in the argocd_roles claim.
     - name: itl-argocd-admin
