@@ -43,6 +43,6 @@ The model (types and relations) is not part of this chart. It is written and sto
 | `database.cnpg.storage.size` / `storageClass` | `5Gi` / `ha-dbs-lh` | Volume settings. |
 | `datastore.uriSecretRef` | `openfga-datastore` / `uri` | Used only when CNPG is disabled. |
 | `authn.oidcIssuer` | itlusions realm | OIDC issuer used to validate tokens. |
-| `authn.oidcAudience` | `""` (required) | Expected token audience. |
+| `authn.oidcAudience` | `"openlane-openfga"` | Expected token audience. Matches the umbrella chart. |
 | `service.type` | `ClusterIP` | Service type. |
 | `podDisruptionBudget.minAvailable` | `1` | PDB minimum for the OpenFGA pods. |

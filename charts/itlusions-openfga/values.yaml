@@ -34,7 +34,7 @@ datastore:
 # van de tokens van de aanroepende services.
 authn:
   oidcIssuer: "https://sts.itlusions.com/realms/itlusions"
-  oidcAudience: ""
+  oidcAudience: "openlane-openfga"
 
 service:
   type: ClusterIP
