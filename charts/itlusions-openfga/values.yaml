@@ -1,0 +1,45 @@
+image:
+  repository: docker.io/openfga/openfga
+  tag: "v1.23.1"
+  # Gepind op de manifest-digest van de tag, zodat een tag-verplaatsing de uitrol niet verandert.
+  digest: "sha256:f13741663ffebe9ad606fe9f6ed8b38120f55555cf91cdc6e7f322f642517f54"
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+# Secret met de sleutel `uri` (PostgreSQL-DSN). De chart maakt dit secret niet aan.
+datastore:
+  engine: postgres
+  uriSecretRef:
+    name: openfga-datastore
+    key: uri
+
+# Token-validatie tegen de Keycloak-realm. De audience moet overeenkomen met de `aud`-claim
+# van de tokens van de aanroepende services.
+authn:
+  oidcIssuer: "https://sts.itlusions.com/realms/itlusions"
+  oidcAudience: ""
+
+service:
+  type: ClusterIP
+  httpPort: 8080
+  metricsPort: 2112
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
