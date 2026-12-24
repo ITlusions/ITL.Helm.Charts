@@ -1,0 +1,8 @@
+ITlusions Actions runner scale set {{ .Values.runners.runnerScaleSetName }} is geïnstalleerd in namespace {{ .Release.Namespace }}.
+
+Controleer de runners:
+  kubectl -n {{ .Release.Namespace }} get autoscalingrunnersets
+  kubectl -n {{ .Release.Namespace }} get pods
+
+Gebruik in workflows:
+  runs-on: [{{ join ", " .Values.runners.scaleSetLabels }}]

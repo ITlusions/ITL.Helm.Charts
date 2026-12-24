@@ -1,0 +1,16 @@
+# Volledig voorbeeld met alle waarden. Controller staat aan omdat dit de eerste installatie op het cluster is.
+controller:
+  enabled: true
+
+runners:
+  enabled: true
+  githubConfigUrl: "https://github.com/ITlusions"
+  githubConfigSecret: "itl-runner-github"
+  runnerScaleSetName: "itl-runners"
+  runnerGroup: "Default"
+  scaleSetLabels:
+    - self-hosted
+    - linux
+    - x64
+  minRunners: 1
+  maxRunners: 5
