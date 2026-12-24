@@ -8,7 +8,7 @@ All values are empty or placeholders. Nothing organization- or release-specific 
 
 1. A Kubernetes cluster with the Actions Runner Controller (ARC) already installed, either from the upstream `gha-runner-scale-set-controller` chart or your own install. This chart does not install the controller.
 2. Helm 3.8 or later (OCI support).
-3. A GitHub credential, stored in a Secret. Use a GitHub App (recommended, see the setup page) or a token with `admin:org` (org runners) or `repo` (single repo). For a token, the Secret key is `github_token`:
+3. A GitHub credential, stored in a Secret. Use a GitHub App (recommended; the setup page creates one for you) or a token with `admin:org` (org runners) or `repo` (single repo). For a token, the Secret key is `github_token`:
 
 ```
 kubectl -n <namespace> create secret generic <secret-name> \
@@ -42,7 +42,13 @@ On a kind cluster (Kubernetes v1.35) with the official controller 0.15.1: the ch
 
 ## Setup page (internal only, Keycloak login)
 
-`setupPage.enabled=true` deploys a small Flask app (`setup/app/app.py`) that serves `setup/setup.html` at `https://<hostname>/setup`. It does its own OpenID Connect login against Keycloak. There is no external auth proxy.
+`setupPage.enabled=true` deploys a small Flask app (`setup/app/`) at `https://<hostname>/setup` that creates and installs the GitHub App and stores its credentials. It does its own OpenID Connect login against Keycloak. There is no external auth proxy.
+
+Flow: choose "Set up the runners", confirm "Create" and "Install" on GitHub, done. No values are copied by hand.
+The chart creates the Secret `runners.githubConfigSecret` empty; the page fills it and ARC picks it up.
+An existing Secret that this release did not create is left alone, and stored credentials are never replaced.
+To start over, remove the keys from the Secret and delete the App on GitHub.
+The page supports organization URLs only. Its service account may only get and patch that one Secret.
 
 Access rules:
 - Reachable only from the source ranges in `setupPage.allowedSourceRanges` (Traefik ipAllowList).
@@ -74,7 +80,7 @@ helm upgrade --install <release> charts/itlusions-actions-runner -n <namespace> 
 
 The OIDC client secret and the session secret are generated on install and kept across upgrades through `lookup`. They are not stored in values.yaml.
 
-Tested: the app's routes (health, anonymous redirect, role gate, login redirect, callback, logout) with 9 pytest tests using a fake issuer (`setup/app/test_app.py`). The container image builds and runs as uid 65532. Not tested: the login against a real Keycloak, and the setup page on a cluster.
+Tested: the app with pytest against a fake GitHub API and a fake Secret store (`setup/app/test_app.py`), and ARC 0.15.1 starting its listener after an empty Secret is filled. Not tested: a real App creation and installation through the page.
 
 
 ## Using the runners in workflows

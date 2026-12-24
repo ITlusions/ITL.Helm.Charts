@@ -19,6 +19,7 @@ spec:
         app.kubernetes.io/part-of: itlusions-actions-runner
         app.kubernetes.io/component: setup-page
     spec:
+      serviceAccountName: {{ include "itlusions-actions-runner.setupPage.name" . }}
       {{- with .Values.setupPage.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -49,6 +50,14 @@ spec:
               value: {{ printf "https://%s" .Values.setupPage.hostname | quote }}
             - name: ALLOWED_ROLE
               value: {{ .Values.setupPage.keycloak.allowedRole | quote }}
+            - name: GITHUB_CONFIG_URL
+              value: {{ .Values.runners.githubConfigUrl | quote }}
+            - name: SECRET_NAME
+              value: {{ .Values.runners.githubConfigSecret | quote }}
+            - name: SECRET_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: APP_NAME
+              value: {{ printf "%s-%s" (.Values.runners.githubConfigUrl | trimSuffix "/" | base) .Release.Name | trunc 34 | trimSuffix "-" | quote }}
           ports:
             - name: http
               containerPort: 8080

@@ -2,6 +2,8 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
   "required": ["runners"],
+  "if": {"properties": {"setupPage": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]}}, "required": ["setupPage"]},
+  "then": {"properties": {"runners": {"properties": {"githubConfigUrl": {"pattern": "^https://github\\.com/[A-Za-z0-9-]+/?$"}}}}},
   "properties": {
     "setupPage": {
       "type": "object",
