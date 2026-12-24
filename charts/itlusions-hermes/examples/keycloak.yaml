@@ -1,0 +1,16 @@
+# Dashboard behind Keycloak (self-hosted OIDC). The Keycloak client must be a public
+# client with PKCE S256 and the redirect URI https://<ingress.host>/auth/callback.
+# Replace the placeholders with the release's real values.
+auth:
+  oidc:
+    issuer: "https://<keycloak-host>/realms/<realm>"
+    clientId: "<public-pkce-client-id>"
+
+ingress:
+  enabled: true
+  className: "<ingress-class>"
+  host: "<hermes-host>"
+  tls:
+    - secretName: "<hermes-tls-secret>"
+      hosts:
+        - "<hermes-host>"

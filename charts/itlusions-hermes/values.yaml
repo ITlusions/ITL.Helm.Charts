@@ -1,0 +1,62 @@
+image:
+  repository: docker.io/nousresearch/hermes-agent
+  # Tag is pinned together with the digest, so a moved tag does not change the rollout.
+  tag: "v2026.9.24"
+  digest: "sha256:fca358f12efd65bfaaca05884166f15c0e2788375ca30d77061ac1ebc96452b7"
+  pullPolicy: IfNotPresent
+
+# Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
+# with a Recreate strategy.
+
+dashboard:
+  port: 9119
+
+# Sign-in for the dashboard. Hermes refuses to start a non-loopback dashboard without a
+# sign-in provider (fail-closed), so set one of these before exposing the service.
+# Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
+auth:
+  oidc:
+    issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
+    clientId: ""
+    scopes: "openid profile email"
+  # Secret in the release namespace with extra environment variables (API keys, and
+  # HERMES_DASHBOARD_SESSION_TOKEN for a token-only sign-in). The chart does not create it.
+  existingSecret: ""
+
+persistence:
+  enabled: true
+  # Empty = the cluster default StorageClass.
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  # Use an existing claim instead of creating one.
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 9119
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+podDisruptionBudget:
+  enabled: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

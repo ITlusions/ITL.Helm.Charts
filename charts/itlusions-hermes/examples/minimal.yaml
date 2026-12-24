@@ -1,0 +1,4 @@
+# Minimal install. The dashboard refuses to start without a sign-in provider, so it stays
+# down until `auth.oidc` (or `auth.existingSecret`) is set. See examples/keycloak.yaml.
+persistence:
+  size: 5Gi

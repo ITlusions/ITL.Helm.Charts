@@ -1,0 +1,9 @@
+apiVersion: v2
+name: itlusions-hermes
+description: >-
+  Hermes Agent gateway with its web dashboard (port 9119). Runs `hermes gateway run`
+  with HERMES_DASHBOARD=1 and keeps state on a PersistentVolumeClaim.
+icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+type: application
+version: 0.1.0
+appVersion: "2026.9.24"
