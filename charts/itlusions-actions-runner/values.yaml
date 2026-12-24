@@ -37,15 +37,18 @@ setupPage:
 
 runners:
   enabled: true
-  # Organization or repository URL the runners register with, e.g. https://github.com/<org>. Required.
-  githubConfigUrl: ""
+  # Organization or repository URL the runners register with. Placeholder: override it per install.
+  githubConfigUrl: "https://github.com/example-org"
   # Name of an existing Secret in the same namespace with the key `github_token` or the
   # GitHub App keys. Required. The token itself never goes in this file.
-  githubConfigSecret: ""
+  githubConfigSecret: "example-secret"
   # Empty = the Helm release name (upstream default).
   runnerScaleSetName: ""
-  # Empty = upstream finds the installed ARC controller via lookup.
-  controllerServiceAccount: {}
+  # Placeholder so lint and template run without a cluster. In a real install, the lookup
+  # finds the controller; set the correct name and namespace when several controllers run.
+  controllerServiceAccount:
+    name: "example-gha-rs-controller"
+    namespace: "example-arc-systems"
   # Empty = upstream default.
   runnerGroup: ""
   scaleSetLabels: []

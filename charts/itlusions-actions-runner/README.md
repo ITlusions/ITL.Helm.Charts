@@ -81,10 +81,10 @@ Use the labels from `runners.scaleSetLabels`, or the scale set name if no labels
 | Name | Default | Description |
 |------|---------|-------------|
 | `runners.enabled` | `true` | Install the runner scale set. |
-| `runners.githubConfigUrl` | `""` (required) | Organization or repository URL, e.g. `https://github.com/<org>`. |
-| `runners.githubConfigSecret` | `""` (required) | Name of the existing Secret with the GitHub credential. |
+| `runners.githubConfigUrl` | `https://github.com/example-org` (placeholder) | Organization or repository URL. Override it per install. |
+| `runners.githubConfigSecret` | `example-secret` (placeholder) | Name of the existing Secret with the GitHub credential. Override it per install. |
 | `runners.runnerScaleSetName` | release name | Name of the scale set. |
-| `runners.controllerServiceAccount` | `{}` | Only when several controllers run or discovery fails: `name` and `namespace`. |
+| `runners.controllerServiceAccount` | placeholder name and namespace | Controller service account, so `helm template` renders without a cluster. Override it per install when several controllers run. |
 | `runners.runnerGroup` | upstream default | GitHub runner group. |
 | `runners.scaleSetLabels` | `[]` | Labels for `runs-on`. |
 | `runners.minRunners` | `0` | Minimum number of runners. |
