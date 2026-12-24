@@ -25,7 +25,7 @@
             "keycloakCRName": {"type": "string"},
             "namespace": {"type": "string"},
             "realm": {"type": "string"},
-            "issuerUrl": {"type": "string", "pattern": "^https://"},
+            "issuerUrl": {"type": "string", "pattern": "^(https://.+)?$"},
             "clientId": {"type": "string", "minLength": 1},
             "allowedRole": {"type": "string", "minLength": 1},
             "clientSecretName": {"type": "string", "minLength": 1},

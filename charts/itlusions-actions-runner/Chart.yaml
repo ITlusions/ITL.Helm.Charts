@@ -1,6 +1,6 @@
 apiVersion: v2
 name: itlusions-actions-runner
-description: Wrapper voor GitHub Actions self-hosted runner scale sets op Kubernetes. Installeert de upstream gha-runner-scale-set chart; de ARC-controller moet al in het cluster draaien.
+description: Wrapper for GitHub Actions self-hosted runner scale sets on Kubernetes. Installs the upstream gha-runner-scale-set chart; the ARC controller must already be running in the cluster.
 type: application
 version: 0.2.0
 appVersion: "0.15.1"

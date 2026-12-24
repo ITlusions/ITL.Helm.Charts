@@ -1,42 +1,52 @@
-# Alle waarden zijn leeg of placeholders. Vul ze in per installatie (--set of eigen values-bestand).
-# Setup page, behind Keycloak login (oauth2-proxy). Off by default.
+# All values are empty or placeholders. Set them per install (--set or your own values file).
+
+# Setup page behind Keycloak login (oauth2-proxy). Off by default.
 setupPage:
   enabled: false
   # oauth2-proxy v7.13.0, pinned by digest.
   image: "quay.io/oauth2-proxy/oauth2-proxy@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954"
-  # Public hostname of the setup page. Verplicht als enabled.
+  # Public hostname of the setup page. Required when enabled.
   hostname: ""
+  # TLS secret for the hostname, issued by cert-manager. Required when enabled.
   tlsSecretName: ""
+  # Holds the oauth2-proxy cookie secret. Generated on install, kept on upgrade.
   cookieSecretName: "runner-setup-cookie"
   ingress:
     entryPoints:
       - websecure
+    # cert-manager ClusterIssuer. Required when enabled.
     clusterIssuer: ""
   keycloak:
-    # Off = no KeycloakOIDCClient; the client must then exist in Keycloak already.
+    # false = no KeycloakOIDCClient is created; the client must already exist in Keycloak.
     enabled: true
+    # Name of the Keycloak CR in the Keycloak namespace. Required when enabled.
     keycloakCRName: ""
+    # Namespace of the Keycloak CR. Required when enabled.
     namespace: ""
+    # Keycloak realm. Required when enabled.
     realm: ""
+    # Issuer URL, e.g. https://sso.example.org/realms/<realm>. Required when enabled.
     issuerUrl: ""
     clientId: "itl-runner-setup"
     displayName: "Actions runner GitHub App setup"
-    # Only members of this realm role can open the page.
+    # Only members of this realm role can open the page. The role must exist in Keycloak.
     allowedRole: "itl-runner-admin"
+    # Secret with the OIDC client secret. Generated on install, kept on upgrade.
     clientSecretName: "runner-setup-oidc-secret"
     clientSecretKey: "clientSecret"
 
 runners:
   enabled: true
-  # Org- of repo-URL waarvoor de runners registreren, bv. https://github.com/<org>. Verplicht.
+  # Organization or repository URL the runners register with, e.g. https://github.com/<org>. Required.
   githubConfigUrl: ""
-  # Naam van een bestaand Secret in dezelfde namespace met key `github_token`. Verplicht.
+  # Name of an existing Secret in the same namespace with the key `github_token` or the
+  # GitHub App keys. Required. The token itself never goes in this file.
   githubConfigSecret: ""
-  # Leeg = naam van de Helm-release (upstream default).
+  # Empty = the Helm release name (upstream default).
   runnerScaleSetName: ""
-  # Leeg = upstream zoekt de geïnstalleerde ARC-controller op via lookup.
+  # Empty = upstream finds the installed ARC controller via lookup.
   controllerServiceAccount: {}
-  # Leeg = upstream default.
+  # Empty = upstream default.
   runnerGroup: ""
   scaleSetLabels: []
   minRunners: 0

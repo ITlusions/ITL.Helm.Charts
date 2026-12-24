@@ -1,4 +1,4 @@
-# Minimaal: alleen de verplichte waarden. Vervang de placeholders.
+# Minimal: only the required values. Replace the placeholders.
 runners:
   githubConfigUrl: "https://github.com/<org>"
   githubConfigSecret: "<secret-name>"

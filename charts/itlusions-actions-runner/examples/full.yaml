@@ -1,4 +1,4 @@
-# Voorbeeld: vervang de placeholders. Het Secret moet vooraf bestaan (zie README).
+# Full example: replace the placeholders. The Secret must already exist (see README).
 runners:
   githubConfigUrl: "https://github.com/<org>"
   githubConfigSecret: "<secret-name>"

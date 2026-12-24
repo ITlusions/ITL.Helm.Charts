@@ -1,23 +1,23 @@
 # itlusions-actions-runner
 
-Wrapper chart voor GitHub Actions self-hosted runner scale sets op Kubernetes. Gebaseerd op de officiële `gha-runner-scale-set` chart (0.15.1). Runners schalen op basis van de jobwachtrij.
+Wrapper chart for GitHub Actions self-hosted runner scale sets on Kubernetes. It wraps the upstream `gha-runner-scale-set` chart (0.15.1). Runners scale based on the job queue.
 
-Alle waarden zijn leeg of placeholders; er staat niets organisatie- of releasespecifiek in de chart.
+All values are empty or placeholders. Nothing organization- or release-specific is hardcoded in the chart.
 
-## Vereisten
+## Requirements
 
-1. Een Kubernetes-cluster met de Actions Runner Controller (ARC) al geïnstalleerd, via de officiële `gha-runner-scale-set-controller` chart of een eigen installatie. Deze chart installeert de controller niet.
-2. `helm` 3.8+ (OCI-ondersteuning).
-3. Een GitHub-token met scope `admin:org` (org-runners) of `repo` (één repo). Zet het in een Secret met key `github_token`:
+1. A Kubernetes cluster with the Actions Runner Controller (ARC) already installed, either from the upstream `gha-runner-scale-set-controller` chart or your own install. This chart does not install the controller.
+2. Helm 3.8 or later (OCI support).
+3. A GitHub credential, stored in a Secret. Use a GitHub App (recommended, see the setup page) or a token with `admin:org` (org runners) or `repo` (single repo). For a token, the Secret key is `github_token`:
 
 ```
 kubectl -n <namespace> create secret generic <secret-name> \
   --from-literal=github_token=<TOKEN>
 ```
 
-Gebruik bij voorkeur een GitHub App in plaats van een PAT. Het token mag niet in values.yaml of in git.
+The token must not go in values.yaml or in git.
 
-## Installatie
+## Installation
 
 ```
 helm dependency update charts/itlusions-actions-runner
@@ -27,29 +27,30 @@ helm upgrade --install <release> charts/itlusions-actions-runner \
   --set runners.githubConfigSecret=<secret-name>
 ```
 
-Of gebruik een eigen values-bestand; zie `examples/`.
+Or use your own values file. See `examples/`.
 
-Gebruik `helm install` of `helm upgrade`, niet `helm template`: de chart zoekt de controller op in het cluster, en `helm template` heeft geen cluster.
+Use `helm install` or `helm upgrade`, not `helm template`. The chart looks up the controller in the cluster, and `helm template` has no cluster.
 
-## Getest
+## Tested
 
-Op een kind-cluster (Kubernetes v1.35) met de officiële controller 0.15.1: de chart installeert, de controller vindt de installatie via discovery, en de AutoscalingRunnerSet wordt aangemaakt met de release-naam. Met een ongeldig token blijft de scale set Pending en logt de controller een 401 van GitHub; dat is verwacht. Met een geldig token registreert de runner bij GitHub.
+On a kind cluster (Kubernetes v1.35) with the official controller 0.15.1: the chart installs, the controller finds the install through discovery, and the AutoscalingRunnerSet is created with the release name. With an invalid token the scale set stays Pending and the controller logs a 401 from GitHub, which is expected. With a valid token the runner registers with GitHub.
 
-## Hoe de chart zich aanpast
+## How the chart adapts
 
-- Scale set-naam: standaard de release-naam. Zet `runners.runnerScaleSetName` om dit te overschrijven.
-- Controller: upstream zoekt de geïnstalleerde controller in het cluster op via het label `app.kubernetes.io/part-of=gha-rs-controller`. Dat werkt bij `helm install`, niet bij `helm template`. Vul `runners.controllerServiceAccount.name` en `.namespace` alleen in als er meerdere controllers draaien of als discovery faalt.
+- Scale set name: defaults to the release name. Set `runners.runnerScaleSetName` to override it.
+- Controller: upstream finds the installed controller through the label `app.kubernetes.io/part-of=gha-rs-controller`. This works with `helm install`, not `helm template`. Set `runners.controllerServiceAccount.name` and `.namespace` only if several controllers run or discovery fails.
 
-## Setup-pagina (achter Keycloak-login)
+## Setup page (behind Keycloak login)
 
-`setupPage.enabled=true` zet de pagina `setup/setup.html` achter oauth2-proxy (v7.13.0, digest gepind). Toegang vereist de realm-rol `setupPage.keycloak.allowedRole` (standaard `itl-runner-admin`) in de realm.
+`setupPage.enabled=true` serves `setup/setup.html` behind oauth2-proxy (v7.13.0, pinned by digest). Access requires the realm role `setupPage.keycloak.allowedRole` (default `itl-runner-admin`).
 
-Eisen buiten deze chart:
-- De realm-rol `itl-runner-admin` moet bestaan in ITL.Keycloak.Tenants (`files/realm-config/itlusions-shared.yaml`). Deze chart maakt de rol niet aan.
-- De chart maakt de KeycloakOIDCClient `setupPage.keycloak.clientId` aan; de Keycloak Operator moet draaien.
-- Een TLS-certificaat voor `setupPage.hostname` via cert-manager (`setupPage.ingress.clusterIssuer`).
+Requirements outside this chart:
+- The realm role `itl-runner-admin` must exist in ITL.Keycloak.Tenants (`files/realm-config/itlusions-shared.yaml`). This chart does not create the role.
+- The chart creates the KeycloakOIDCClient `setupPage.keycloak.clientId`. The Keycloak Operator must be running.
+- A TLS certificate for `setupPage.hostname`, issued by cert-manager (`setupPage.ingress.clusterIssuer`).
 
-Installatie met pagina:
+Install with the setup page:
+
 ```
 helm upgrade --install <release> charts/itlusions-actions-runner -n <namespace> \
   -f <values>.yaml \
@@ -63,35 +64,35 @@ helm upgrade --install <release> charts/itlusions-actions-runner -n <namespace> 
   --set setupPage.keycloak.issuerUrl=https://<sso-host>/realms/<realm>
 ```
 
-Het client-secret en het cookie-secret worden bij install gegenereerd en via `lookup` bij upgrade behouden. Ze staan niet in values.yaml.
+The OIDC client secret and the cookie secret are generated on install and kept across upgrades through `lookup`. They are not stored in values.yaml.
 
-Niet getest: de login-flow tegen een echte Keycloak, en of oauth2-proxy `file://` correct serveert op `/`.
+Not tested: the login flow against a real Keycloak, and whether oauth2-proxy serves the `file://` upstream correctly at `/`.
 
-
+## Using the runners in workflows
 
 ```
 runs-on: [<label>, ...]
 ```
 
-Gebruik de labels uit `runners.scaleSetLabels`, of de scale-set-naam als er geen labels zijn. Laat alleen private repos op deze runners draaien; een pull request in een publieke repo kan anders code op het cluster uitvoeren.
+Use the labels from `runners.scaleSetLabels`, or the scale set name if no labels are set. Only let private repositories run on these runners. A pull request in a public repository could otherwise run code on the cluster.
 
-## Waarden
+## Values
 
-| Naam | Standaard | Beschrijving |
-|------|-----------|--------------|
-| `runners.enabled` | `true` | Installeer de runner scale set. |
-| `runners.githubConfigUrl` | `""` (verplicht) | Org- of repo-URL, bv. `https://github.com/<org>`. |
-| `runners.githubConfigSecret` | `""` (verplicht) | Naam van het bestaande Secret met `github_token`. |
-| `runners.runnerScaleSetName` | release-naam | Naam van de scale set. |
-| `runners.controllerServiceAccount` | `{}` | Alleen bij meerdere controllers of als discovery faalt: `name` en `namespace`. |
+| Name | Default | Description |
+|------|---------|-------------|
+| `runners.enabled` | `true` | Install the runner scale set. |
+| `runners.githubConfigUrl` | `""` (required) | Organization or repository URL, e.g. `https://github.com/<org>`. |
+| `runners.githubConfigSecret` | `""` (required) | Name of the existing Secret with the GitHub credential. |
+| `runners.runnerScaleSetName` | release name | Name of the scale set. |
+| `runners.controllerServiceAccount` | `{}` | Only when several controllers run or discovery fails: `name` and `namespace`. |
 | `runners.runnerGroup` | upstream default | GitHub runner group. |
-| `runners.scaleSetLabels` | `[]` | Labels voor `runs-on`. |
-| `runners.minRunners` | `0` | Minimum aantal runners. |
-| `runners.maxRunners` | `5` | Maximum aantal runners. |
+| `runners.scaleSetLabels` | `[]` | Labels for `runs-on`. |
+| `runners.minRunners` | `0` | Minimum number of runners. |
+| `runners.maxRunners` | `5` | Maximum number of runners. |
 
-Overige upstream-waarden (proxy, resourceMeta, containerMode, template) zijn beschikbaar onder `runners.*`; zie de documentatie van `gha-runner-scale-set`.
+Other upstream values (proxy, resourceMeta, containerMode, template) are available under `runners.*`. See the `gha-runner-scale-set` documentation.
 
-## Beperkingen
+## Limitations
 
-- De upstream-image is `ghcr.io/actions/actions-runner:latest`. Pin een versie in `runners.template.spec.containers` voor reproduceerbare builds.
-- Docker-builds in jobs vereisen een Docker-daemon. Dat is niet standaard ingeschakeld; zie `runners.containerMode`.
+- The upstream image is `ghcr.io/actions/actions-runner:latest`. Pin a version in `runners.template.spec.containers` for reproducible builds.
+- Docker builds in jobs need a Docker daemon. This is not enabled by default. See `runners.containerMode`.
