@@ -45,10 +45,17 @@ spec:
     spec:
       serviceAccountName: keycloak-config
       restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         # Step 1: kubectl-equipped - copy whatever credentials already exist into
         # /shared for the Python reconciler. None of them is required to exist.
         - name: read-bootstrap-creds
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
           command: ["/bin/sh", "-c"]
           args:
@@ -75,6 +82,10 @@ spec:
         # standard admin, falls back to the one-time initial admin, and ensures the managed identities.
         # The trust bundle (root first, then sub-root and subordinate) is trusted through SSL_CERT_FILE.
         - name: reconcile-identities
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
           command: ["python3", "/scripts/reconcile_identities.py"]
           env:
@@ -105,6 +116,10 @@ spec:
               readOnly: true
         # Step 3: kubectl-equipped - persist whatever step 2 produced.
         - name: write-identity-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: "{{ .Values.keycloakConfig.kubectlImage.repository }}:{{ .Values.keycloakConfig.kubectlImage.tag }}"
           command: ["/bin/sh", "-c"]
           args:
@@ -140,6 +155,10 @@ spec:
               mountPath: /shared
         # Step 4: truststore for the Java realm-config tool, built from the Keycloak CA with keytool.
         - name: build-truststore
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: "{{ .Values.keycloak.image | default "quay.io/keycloak/keycloak:26.8.4" }}"
           command: ["/bin/sh", "-c"]
           args:
@@ -162,6 +181,10 @@ spec:
         # Step 5: apply realm-wide shared config (groups, the headplane-role client scope) idempotently.
         # Does NOT touch per-app clients - see the chart README.
         - name: apply-realm-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: "{{ .Values.keycloakConfig.image.repository }}:{{ .Values.keycloakConfig.image.tag }}"
           env:
             - name: KEYCLOAK_URL
@@ -202,6 +225,10 @@ spec:
               readOnly: true
       containers:
         - name: done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           image: busybox:1.37.0
           command: ["sh", "-c", "echo keycloak-config job complete"]
       volumes:

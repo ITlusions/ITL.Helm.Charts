@@ -72,7 +72,16 @@ keycloakConfig:
 # Keycloak Configuration
 keycloak:
   enabled: true
-  
+  name: ""
+  instances: 1
+  image: ""
+  hostname:
+    hostname: ""
+  proxy:
+    headers: ""
+  initContainers: []
+  additionalVolumes: []
+  additionalVolumeMounts: []  
   # Init containers for custom setup (optional)
   # initContainers:
   #   - name: theme-downloader
@@ -220,3 +229,14 @@ database:
     instances: 3
     type: rw
     poolMode: transaction
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+certificate:
+  additionalDnsNames: []
+serviceAccount:
+  create: false
+  name: ""

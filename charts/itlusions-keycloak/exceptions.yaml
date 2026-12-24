@@ -1,0 +1,18 @@
+# Documented exceptions for trivy misconfiguration findings in this chart.
+trivy:
+  misconfigurations:
+    - id: KSV-0014
+      statement: >-
+        The backup CronJob installs packages with apt-get at runtime and runs as root, and the
+        keycloak-config job's realm tool writes temporary files. A read-only root filesystem
+        would break both. Tracked for a follow-up that moves those writes to mounted volumes.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/57"
+    - id: KSV-0109
+      statement: >-
+        The realm-config ConfigMap holds clientSecret "unused-not-a-real-oauth-client", a
+        placeholder for an OAuth client that does not exist. It is not a credential.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/57"
