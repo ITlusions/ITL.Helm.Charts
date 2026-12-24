@@ -1,0 +1,38 @@
+# Regular Job, not a Helm hook: a hook would run before the CNPG cluster and its app secret
+# exist. The Job retries until the database accepts connections. Its name carries the release
+# revision, because a Job's pod template is immutable.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "itlusions-openfga.name" . }}-migrate-r{{ .Release.Revision }}
+  labels:
+    {{- include "itlusions-openfga.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 30
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        {{- include "itlusions-openfga.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "itlusions-openfga.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ include "itlusions-openfga.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["migrate"]
+          env:
+            {{- include "itlusions-openfga.datastoreEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

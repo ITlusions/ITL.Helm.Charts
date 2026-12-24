@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "itlusions-openfga.name" . }}
+  labels:
+    {{- include "itlusions-openfga.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "itlusions-openfga.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "itlusions-openfga.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "itlusions-openfga.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: openfga
+          image: {{ include "itlusions-openfga.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["run"]
+          env:
+            {{- include "itlusions-openfga.datastoreEnv" . | nindent 12 }}
+            - name: OPENFGA_AUTHN_METHOD
+              value: "oidc"
+            - name: OPENFGA_AUTHN_OIDC_ISSUER
+              value: {{ required "authn.oidcIssuer is verplicht" .Values.authn.oidcIssuer | quote }}
+            - name: OPENFGA_AUTHN_OIDC_AUDIENCE
+              value: {{ required "authn.oidcAudience is verplicht" .Values.authn.oidcAudience | quote }}
+            - name: OPENFGA_PLAYGROUND_ENABLED
+              value: "false"
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.httpPort }}
+            - name: metrics
+              containerPort: {{ .Values.service.metricsPort }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
