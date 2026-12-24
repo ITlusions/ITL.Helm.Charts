@@ -1,0 +1,17 @@
+# Minimal values for an Openlane deployment. The secret `openlane-secrets` must exist in the
+# release namespace with the keys listed in README.md. The chart does not create it.
+existingSecret: "openlane-secrets"
+
+server:
+  domain: "openlane.itlusions.com"
+
+authz:
+  hostUrl: "http://itlusions-openfga.openfga.svc.cluster.local:8080"
+  createNewModel: false
+
+gateway:
+  enabled: true
+  hostname: "openlane.itlusions.com"
+  parentRef:
+    name: eg
+    namespace: auth

@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "itlusions-openlane.name" . }}
+  labels:
+    {{- include "itlusions-openlane.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "itlusions-openlane.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "itlusions-openlane.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "itlusions-openlane.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: openlane
+          image: {{ include "itlusions-openlane.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            - name: CORE_SERVER_LISTEN
+              value: {{ printf ":%d" (int .Values.server.httpPort) | quote }}
+            - name: CORE_SERVER_METRICSPORT
+              value: {{ printf ":%d" (int .Values.server.metricsPort) | quote }}
+            - name: CORE_SESSIONS_DOMAIN
+              value: {{ .Values.server.domain | quote }}
+            - name: CORE_REDIS_ADDRESS
+              value: {{ include "itlusions-openlane.redisAddress" . | quote }}
+            - name: CORE_AUTHZ_HOSTURL
+              value: {{ .Values.authz.hostUrl | quote }}
+            - name: CORE_AUTHZ_CREATENEWMODEL
+              value: {{ .Values.authz.createNewModel | quote }}
+            # Primaire database: het CNPG-app-secret van het cluster.
+            {{- if .Values.database.cnpg.enabled }}
+            - name: CORE_DB_PRIMARYDBSOURCE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-app" (include "itlusions-openlane.dbName" .) }}
+                  key: uri
+            {{- end }}
+            # Jobqueue en de gevoelige waarden komen uit het bestaande secret.
+            - name: CORE_JOBQUEUE_CONNECTIONURI
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "itlusions-openlane.existingSecret" . }}
+                  key: jobqueue-uri
+            - name: CORE_AUTHZ_CREDENTIALS_CLIENTSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "itlusions-openlane.existingSecret" . }}
+                  key: authz-client-secret
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.httpPort }}
+            - name: metrics
+              containerPort: {{ .Values.server.metricsPort }}
+          # De upstream-healthpad is niet bevestigd, daarom een TCP-check op de API-poort.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
