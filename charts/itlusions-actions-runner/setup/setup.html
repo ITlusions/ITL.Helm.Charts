@@ -45,6 +45,23 @@
   </ol>
   <p class="hint">Delete the downloaded <code>app.json</code> and the PEM file after creating the Secret.</p>
 
+  <h2>Manual setup (without the button)</h2>
+  <p>Use this if you prefer to create the App by hand, or if the button does not work. The result is the same.</p>
+  <ol>
+    <li>Open the organization's App settings at <code>https://github.com/organizations/&lt;org&gt;/settings/apps</code> and click <em>New GitHub App</em>.</li>
+    <li>Fill in <em>GitHub App name</em> (must be unique, e.g. <code>itl-arc-runners</code>) and <em>Homepage URL</em> (<code>https://github.com/&lt;org&gt;</code>).</li>
+    <li>Under <em>Webhook</em>, untick <em>Active</em>. No webhook URL is needed.</li>
+    <li>Under <em>Organization permissions</em>, set <em>Self-hosted runners</em> to <em>Read and write</em>. Leave all other permissions at <em>No access</em>.</li>
+    <li>Under <em>Where can this GitHub App be installed?</em>, choose <em>Only on this account</em>.</li>
+    <li>Click <em>Create GitHub App</em>. Note the <em>App ID</em> shown at the top of the App page.</li>
+    <li>Under <em>Private keys</em>, click <em>Generate a private key</em>. A <code>.pem</code> file downloads. Keep it out of git.</li>
+    <li>In the left menu, choose <em>Install App</em>, select the organization, and click <em>Install</em>.</li>
+    <li>Note the installation ID: the number at the end of <code>https://github.com/organizations/&lt;org&gt;/settings/installations/&lt;ID&gt;</code>.</li>
+    <li>Create the Kubernetes Secret with <code>github_app_id</code>, <code>github_app_installation_id</code> and <code>github_app_private_key</code> (see the command above), then install the chart with <code>runners.githubConfigSecret</code> set to that Secret's name.</li>
+    <li>Verify: <code>kubectl -n &lt;namespace&gt; get autoscalingrunnersets</code> shows the scale set. Runners appear under the organization's <em>Settings → Actions → Runners</em> on GitHub once the minimum count or a job starts them.</li>
+  </ol>
+  <p class="hint">The labels above follow GitHub's UI at the time of writing and may change. If a label differs, pick the option with the same meaning.</p>
+
   <script>
     document.getElementById('create').addEventListener('click', function () {
       var org = document.getElementById('org').value.trim();
