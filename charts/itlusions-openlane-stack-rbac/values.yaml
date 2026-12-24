@@ -1,0 +1,10 @@
+# ServiceAccount die de CI-pipeline gebruikt om de stack te deployen.
+deployer:
+  name: openlane-stack-deployer
+  # Namespace waarin de stack wordt geïnstalleerd (release-namespace).
+  namespace: openlane
+  # Namespace van de Keycloak-CR en KeycloakOIDCClient.
+  keycloakNamespace: itl-keycloak
+  # Namen waarvoor de deployer rechten krijgt op de Keycloak-kant.
+  keycloakClientName: openlane-openfga
+  keycloakSecretName: openlane-openfga-client

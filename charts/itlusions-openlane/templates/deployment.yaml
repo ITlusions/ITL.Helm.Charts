@@ -38,25 +38,36 @@ spec:
               value: {{ .Values.authz.hostUrl | quote }}
             - name: CORE_AUTHZ_CREATENEWMODEL
               value: {{ .Values.authz.createNewModel | quote }}
-            # Primaire database: het CNPG-app-secret van het cluster.
             {{- if .Values.database.cnpg.enabled }}
-            - name: CORE_DB_PRIMARYDBSOURCE
+            # Gebruikersnaam en wachtwoord van het CNPG-app-secret. Kubernetes vult $(PGUSER) en
+            # $(PGPASSWORD) in de volgende env-waarden in, zodat geen URI met wachtwoord hoeft te
+            # worden opgeslagen. CNPG-wachtwoorden zijn alfanumeriek, dus URL-encoding is niet nodig.
+            - name: PGUSER
               valueFrom:
                 secretKeyRef:
                   name: {{ printf "%s-app" (include "itlusions-openlane.dbName" .) }}
-                  key: uri
-            {{- end }}
-            # Jobqueue en de gevoelige waarden komen uit het bestaande secret.
-            - name: CORE_JOBQUEUE_CONNECTIONURI
+                  key: username
+            - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "itlusions-openlane.existingSecret" . }}
-                  key: jobqueue-uri
+                  name: {{ printf "%s-app" (include "itlusions-openlane.dbName" .) }}
+                  key: password
+            - name: CORE_DB_PRIMARYDBSOURCE
+              value: {{ printf "postgres://$(PGUSER):$(PGPASSWORD)@%s-rw:5432/%s?sslmode=require" (include "itlusions-openlane.dbName" .) .Values.database.cnpg.database | quote }}
+            - name: CORE_JOBQUEUE_CONNECTIONURI
+              value: {{ printf "postgres://$(PGUSER):$(PGPASSWORD)@%s-rw:5432/%s?sslmode=require" (include "itlusions-openlane.dbName" .) .Values.database.cnpg.jobsDatabase | quote }}
+            {{- end }}
+            - name: CORE_AUTHZ_CREDENTIALS_CLIENTID
+              value: {{ required "authz.credentials.clientId is verplicht" .Values.authz.credentials.clientId | quote }}
+            - name: CORE_AUTHZ_CREDENTIALS_AUDIENCE
+              value: {{ required "authz.credentials.audience is verplicht" .Values.authz.credentials.audience | quote }}
+            - name: CORE_AUTHZ_CREDENTIALS_ISSUER
+              value: {{ .Values.authz.credentials.issuer | quote }}
             - name: CORE_AUTHZ_CREDENTIALS_CLIENTSECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "itlusions-openlane.existingSecret" . }}
-                  key: authz-client-secret
+                  name: {{ required "authz.clientSecretRef.name is verplicht" .Values.authz.clientSecretRef.name }}
+                  key: {{ .Values.authz.clientSecretRef.key }}
           ports:
             - name: http
               containerPort: {{ .Values.server.httpPort }}

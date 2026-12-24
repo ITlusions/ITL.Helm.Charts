@@ -1,13 +1,18 @@
-# Minimal values for an Openlane deployment. The secret `openlane-secrets` must exist in the
-# release namespace with the keys listed in README.md. The chart does not create it.
-existingSecret: "openlane-secrets"
+# Minimal values for Openlane on its own. Requires an OpenFGA client secret reference and the
+# OpenFGA client id and audience. Prefer the umbrella chart itlusions-openlane-stack.
+authz:
+  hostUrl: "http://itlusions-openfga:8080"
+  createNewModel: false
+  credentials:
+    clientId: "openlane-openfga"
+    audience: "openlane-openfga"
+    issuer: "https://sts.itlusions.com/realms/itlusions"
+  clientSecretRef:
+    name: "openlane-openfga-client"
+    key: client-secret
 
 server:
   domain: "openlane.itlusions.com"
-
-authz:
-  hostUrl: "http://itlusions-openfga.openfga.svc.cluster.local:8080"
-  createNewModel: false
 
 gateway:
   enabled: true

@@ -39,7 +39,3 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- required "redis.externalAddress is verplicht als redis.enabled false is" .Values.redis.externalAddress }}
 {{- end -}}
 {{- end }}
-
-{{- define "itlusions-openlane.existingSecret" -}}
-{{- required "existingSecret is verplicht (zie README.md voor de sleutels)" .Values.existingSecret }}
-{{- end }}

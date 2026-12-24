@@ -16,10 +16,6 @@ server:
   # Publieke hostnaam, gebruikt voor sessies en CORS.
   domain: "openlane.itlusions.com"
 
-# Bestaand secret met de gevoelige waarden. De chart maakt het niet aan. De sleutels staan in
-# README.md. Zet dit via External Secrets (Bitwarden) of handmatig.
-existingSecret: ""
-
 database:
   cnpg:
     enabled: true
@@ -46,10 +42,19 @@ redis:
   externalAddress: ""
 
 authz:
-  # OpenFGA in dit cluster (chart itlusions-openfga). Openlane maakt store en model aan
-  # wanneer createNewModel true is.
-  hostUrl: "http://itlusions-openfga.openfga.svc.cluster.local:8080"
+  # OpenFGA-service (chart itlusions-openfga). Openlane maakt store en model aan wanneer
+  # createNewModel true is.
+  hostUrl: "http://itlusions-openfga:8080"
   createNewModel: false
+  # OIDC client credentials voor OpenFGA. De client secret komt uit een bestaand secret, dat de
+  # umbrella-chart aanmaakt.
+  credentials:
+    clientId: ""
+    audience: ""
+    issuer: "https://sts.itlusions.com/realms/itlusions"
+  clientSecretRef:
+    name: ""
+    key: client-secret
 
 gateway:
   # Optionele HTTPRoute naar een bestaande Gateway. Leeg = geen route.
