@@ -1,0 +1,71 @@
+{{- if .Values.setupPage.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: itlusions-actions-runner
+    app.kubernetes.io/component: setup-page
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+        app.kubernetes.io/part-of: itlusions-actions-runner
+        app.kubernetes.io/component: setup-page
+    spec:
+      {{- with .Values.setupPage.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: setup-page
+          image: {{ .Values.setupPage.image | quote }}
+          env:
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.setupPage.sessionSecretName }}
+                  key: session-secret
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.setupPage.keycloak.clientSecretName }}
+                  key: {{ .Values.setupPage.keycloak.clientSecretKey }}
+            - name: OIDC_ISSUER_URL
+              value: {{ .Values.setupPage.keycloak.issuerUrl | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .Values.setupPage.keycloak.clientId | quote }}
+            - name: PUBLIC_BASE_URL
+              value: {{ printf "https://%s" .Values.setupPage.hostname | quote }}
+            - name: ALLOWED_ROLE
+              value: {{ .Values.setupPage.keycloak.allowedRole | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /setup/healthz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # gunicorn needs a writable temp dir; the root filesystem is read-only.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

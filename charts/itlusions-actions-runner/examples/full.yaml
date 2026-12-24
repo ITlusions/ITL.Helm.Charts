@@ -1,0 +1,12 @@
+# Full example: replace the placeholders. The Secret must already exist (see README).
+runners:
+  githubConfigUrl: "https://github.com/<org>"
+  githubConfigSecret: "<secret-name>"
+  runnerScaleSetName: "<scale-set-name>"
+  runnerGroup: "Default"
+  scaleSetLabels:
+    - self-hosted
+    - linux
+    - x64
+  minRunners: 1
+  maxRunners: 5

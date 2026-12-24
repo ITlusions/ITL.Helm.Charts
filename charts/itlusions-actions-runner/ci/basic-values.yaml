@@ -1,0 +1,9 @@
+# CI test profile: values that let `helm lint` and `helm template` run without a cluster.
+# The pipeline only renders; it never installs. All names here are placeholders.
+runners:
+  githubConfigUrl: "https://github.com/example-org"
+  githubConfigSecret: "example-secret"
+  # Needed for `helm template`: controller discovery uses a cluster lookup, which is unavailable.
+  controllerServiceAccount:
+    name: "example-gha-rs-controller"
+    namespace: "example-arc-systems"

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["runners"],
+  "properties": {
+    "setupPage": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {"type": "string"},
+        "imagePullSecrets": {"type": "array", "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}},
+        "hostname": {"type": "string"},
+        "tlsSecretName": {"type": "string"},
+        "sessionSecretName": {"type": "string", "minLength": 1},
+        "ingress": {
+          "type": "object",
+          "properties": {
+            "entryPoints": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "clusterIssuer": {"type": "string"}
+          }
+        },
+        "keycloak": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "keycloakCRName": {"type": "string"},
+            "namespace": {"type": "string"},
+            "realm": {"type": "string"},
+            "issuerUrl": {"type": "string", "pattern": "^(https://.+)?$"},
+            "clientId": {"type": "string", "minLength": 1},
+            "allowedRole": {"type": "string", "minLength": 1},
+            "clientSecretName": {"type": "string", "minLength": 1},
+            "clientSecretKey": {"type": "string", "minLength": 1}
+          }
+        }
+      },
+      "if": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]},
+      "then": {
+        "required": ["image", "hostname", "tlsSecretName", "ingress", "keycloak", "allowedSourceRanges"],
+        "properties": {
+          "image": {"minLength": 1},
+          "allowedSourceRanges": {"minItems": 1, "items": {"type": "string"}},
+          "hostname": {"minLength": 1},
+          "tlsSecretName": {"minLength": 1},
+          "ingress": {"required": ["clusterIssuer"], "properties": {"clusterIssuer": {"minLength": 1}}},
+          "keycloak": {
+            "required": ["keycloakCRName", "namespace", "realm", "issuerUrl"],
+            "properties": {
+              "keycloakCRName": {"minLength": 1},
+              "namespace": {"minLength": 1},
+              "realm": {"minLength": 1},
+              "issuerUrl": {"minLength": 1}
+            }
+          }
+        }
+      }
+    },
+    "runners": {
+      "type": "object",
+      "required": ["githubConfigUrl", "githubConfigSecret"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "githubConfigUrl": {"type": "string", "pattern": "^https://github\\.com/[^/]+.*$"},
+        "githubConfigSecret": {"type": "string", "minLength": 1},
+        "runnerScaleSetName": {"type": "string"},
+        "controllerServiceAccount": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "namespace": {"type": "string", "minLength": 1}
+          }
+        },
+        "runnerGroup": {"type": "string"},
+        "scaleSetLabels": {"type": "array", "items": {"type": "string"}},
+        "minRunners": {"type": "integer", "minimum": 0},
+        "maxRunners": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}
