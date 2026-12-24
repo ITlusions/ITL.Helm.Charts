@@ -30,7 +30,7 @@ The CNPG password is alphanumeric, so the URIs need no URL encoding.
 
 ## Install
 
-Use the umbrella chart `itlusions-openlane-stack`, which provides the secrets and the Keycloak client. Installing this chart on its own requires `authz.credentials.clientId`, `authz.credentials.audience` and `authz.clientSecretRef.name` to be set.
+Use the umbrella chart `itlusions-openlane-stack`, which provides the secrets and the Keycloak client. The client id, audience and secret name default to `openlane-openfga`, matching the umbrella chart. Installing this chart on its own still requires `authz.clientSecretRef.name` to point at a secret that exists in the release namespace; the pod does not start without it.
 
 ## Open items before production
 

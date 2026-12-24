@@ -49,11 +49,11 @@ authz:
   # OIDC client credentials voor OpenFGA. De client secret komt uit een bestaand secret, dat de
   # umbrella-chart aanmaakt.
   credentials:
-    clientId: ""
-    audience: ""
+    clientId: "openlane-openfga"
+    audience: "openlane-openfga"
     issuer: "https://sts.itlusions.com/realms/itlusions"
   clientSecretRef:
-    name: ""
+    name: "openlane-openfga-client"
     key: client-secret
 
 gateway:
