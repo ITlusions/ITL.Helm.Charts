@@ -3,10 +3,13 @@ import base64
 import html
 import json
 import re
+import time
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 
 import app as appmod
 
@@ -42,7 +45,9 @@ class FakeGitHub:
         self.calls.append((method, path))
         if path.startswith("/app-manifests/"):
             return {"id": 42, "pem": KEY, "slug": "example-app", "owner": {"login": self.owner}}
-        assert token and token.count(".") == 2
+        claims = jwt.decode(token, RSAKey.import_key(KEY), algorithms=["RS256"]).claims
+        assert claims["iss"] == "42"
+        assert claims["iat"] < time.time() < claims["exp"] <= claims["iat"] + 600
         return self.installations
 
 

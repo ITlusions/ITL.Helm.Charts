@@ -9,7 +9,8 @@ import base64
 import time
 
 import requests
-from authlib.jose import jwt
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 
 API = "https://api.github.com"
 SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
@@ -76,7 +77,7 @@ def finish_installation(store, data, org):
     now = int(time.time())
     token = jwt.encode({"alg": "RS256"},
                        {"iat": now - 60, "exp": now + 540, "iss": data["pending_app_id"]},
-                       data["pending_private_key"]).decode()
+                       RSAKey.import_key(data["pending_private_key"]))
     for inst in _call("GET", "/app/installations?per_page=100", token):
         if inst["account"]["login"].lower() == org.lower():
             store.patch({
