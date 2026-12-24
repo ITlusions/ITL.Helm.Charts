@@ -1,8 +1,8 @@
 apiVersion: v2
 name: itlusions-actions-runner
-description: ITlusions wrapper voor GitHub Actions self-hosted runners op Kubernetes (Actions Runner Controller, runner scale set). Installeert de upstream gha-runner-scale-set chart en optioneel de controller.
+description: Wrapper voor GitHub Actions self-hosted runner scale sets op Kubernetes. Installeert de upstream gha-runner-scale-set chart; de ARC-controller moet al in het cluster draaien.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "0.15.1"
 dependencies:
   - name: gha-runner-scale-set
@@ -10,8 +10,3 @@ dependencies:
     version: 0.15.1
     repository: oci://ghcr.io/actions/actions-runner-controller-charts
     condition: runners.enabled
-  - name: gha-runner-scale-set-controller
-    alias: controller
-    version: 0.15.1
-    repository: oci://ghcr.io/actions/actions-runner-controller-charts
-    condition: controller.enabled

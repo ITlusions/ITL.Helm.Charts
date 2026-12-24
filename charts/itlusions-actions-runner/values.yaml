@@ -1,24 +1,16 @@
-# Controller: één keer per cluster. Standaard uit; zet op true op het cluster waar nog geen controller draait.
-controller:
-  enabled: false
-
+# Alle waarden zijn leeg of placeholders. Vul ze in per installatie (--set of eigen values-bestand).
 runners:
   enabled: true
-  # Org- of repo-URL waarvoor de runners registreren, bv. https://github.com/ITlusions
+  # Org- of repo-URL waarvoor de runners registreren, bv. https://github.com/<org>. Verplicht.
   githubConfigUrl: ""
-  # Naam van een bestaand Secret in dezelfde namespace met key `github_token`.
-  # Het token staat niet in deze values.
+  # Naam van een bestaand Secret in dezelfde namespace met key `github_token`. Verplicht.
   githubConfigSecret: ""
-  # Moet overeenkomen met de controller: <release>-gha-rs-controller in dezelfde namespace.
-  # Standaard voor release `itl-runners`; nodig omdat `helm template` de controller niet kan opzoeken.
-  controllerServiceAccount:
-    name: "itl-runners-gha-rs-controller"
-    namespace: "actions-runners"
-  runnerScaleSetName: "itl-runners"
-  runnerGroup: "Default"
-  scaleSetLabels:
-    - self-hosted
-    - linux
-    - x64
+  # Leeg = naam van de Helm-release (upstream default).
+  runnerScaleSetName: ""
+  # Leeg = upstream zoekt de geïnstalleerde ARC-controller op via lookup.
+  controllerServiceAccount: {}
+  # Leeg = upstream default.
+  runnerGroup: ""
+  scaleSetLabels: []
   minRunners: 0
   maxRunners: 5

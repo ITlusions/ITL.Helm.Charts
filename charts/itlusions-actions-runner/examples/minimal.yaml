@@ -1,5 +1,4 @@
-# Minimale installatie: runners voor de ITlusions-organisatie.
-# Het Secret `itl-runner-github` moet vooraf bestaan (zie README).
+# Minimaal: alleen de verplichte waarden. Vervang de placeholders.
 runners:
-  githubConfigUrl: "https://github.com/ITlusions"
-  githubConfigSecret: "itl-runner-github"
+  githubConfigUrl: "https://github.com/<org>"
+  githubConfigSecret: "<secret-name>"

@@ -1,21 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
+  "required": ["runners"],
   "properties": {
-    "controller": {
-      "type": "object",
-      "properties": {
-        "enabled": {"type": "boolean"}
-      }
-    },
     "runners": {
       "type": "object",
+      "required": ["githubConfigUrl", "githubConfigSecret"],
       "properties": {
         "enabled": {"type": "boolean"},
         "githubConfigUrl": {"type": "string", "pattern": "^https://github\\.com/[^/]+.*$"},
         "githubConfigSecret": {"type": "string", "minLength": 1},
-        "runnerScaleSetName": {"type": "string", "minLength": 1},
-        "runnerGroup": {"type": "string", "minLength": 1},
+        "runnerScaleSetName": {"type": "string"},
+        "controllerServiceAccount": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "namespace": {"type": "string", "minLength": 1}
+          }
+        },
+        "runnerGroup": {"type": "string"},
         "scaleSetLabels": {"type": "array", "items": {"type": "string"}},
         "minRunners": {"type": "integer", "minimum": 0},
         "maxRunners": {"type": "integer", "minimum": 1}

@@ -1,12 +1,8 @@
-# Volledig voorbeeld met alle waarden. Controller staat aan omdat dit de eerste installatie op het cluster is.
-controller:
-  enabled: true
-
+# Voorbeeld: vervang de placeholders. Het Secret moet vooraf bestaan (zie README).
 runners:
-  enabled: true
-  githubConfigUrl: "https://github.com/ITlusions"
-  githubConfigSecret: "itl-runner-github"
-  runnerScaleSetName: "itl-runners"
+  githubConfigUrl: "https://github.com/<org>"
+  githubConfigSecret: "<secret-name>"
+  runnerScaleSetName: "<scale-set-name>"
   runnerGroup: "Default"
   scaleSetLabels:
     - self-hosted
