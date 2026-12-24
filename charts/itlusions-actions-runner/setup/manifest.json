@@ -1,0 +1,12 @@
+{
+  "name": "<app-name>",
+  "url": "https://github.com/<org>",
+  "redirect_url": "http://localhost:8080/callback",
+  "public": false,
+  "default_permissions": {
+    "organization_self_hosted_runners": "write"
+  },
+  "hook_attributes": {
+    "active": false
+  }
+}

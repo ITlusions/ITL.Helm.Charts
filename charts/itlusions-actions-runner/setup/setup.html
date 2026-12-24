@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GitHub App setup for Actions runners</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input { width: 100%; padding: 0.4rem; box-sizing: border-box; font-size: 1rem; }
+    button { margin-top: 1.5rem; padding: 0.6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+    code, pre { background: #f4f4f4; padding: 0.2rem 0.4rem; }
+    pre { padding: 0.8rem; overflow-x: auto; }
+    .hint { color: #555; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>GitHub App for Actions runners</h1>
+  <p>Creates a GitHub App from a manifest, with the permission <code>Self-hosted runners: read and write</code> on the organization. The controller uses this App to register runners automatically.</p>
+
+  <label for="org">Organization</label>
+  <input id="org" placeholder="e.g. ITlusions" autocomplete="off">
+  <p class="hint">The App is created under this organization. You need owner rights on it.</p>
+
+  <label for="appName">App name</label>
+  <input id="appName" value="itl-arc-runners" autocomplete="off">
+  <p class="hint">Must be unique on GitHub.</p>
+
+  <button id="create">Create GitHub App on GitHub</button>
+
+  <h2>After creating the App</h2>
+  <ol>
+    <li>GitHub redirects you to <code>http://localhost:8080/callback?code=...</code>. The page itself may fail to load; that is expected. Copy the <code>code</code> value from the address bar.</li>
+    <li>Convert the code into the App credentials. Run this in a terminal:
+<pre>gh api -X POST /app-manifests/&lt;CODE&gt;/conversions &gt; app.json</pre>
+    The file contains <code>id</code> (App ID) and <code>pem</code> (private key).
+    </li>
+    <li>Install the App on the organization: open the App page on GitHub, choose <em>Install App</em>, and select the organization. The installation ID is the number at the end of <code>https://github.com/organizations/&lt;org&gt;/settings/installations/&lt;ID&gt;</code>.</li>
+    <li>Create the Kubernetes Secret (keep the private key out of git):
+<pre>kubectl -n &lt;namespace&gt; create secret generic &lt;secret-name&gt; \
+  --from-literal=github_app_id=&lt;APP_ID&gt; \
+  --from-literal=github_app_installation_id=&lt;INSTALLATION_ID&gt; \
+  --from-file=github_app_private_key=&lt;PEM_FILE&gt;</pre>
+    </li>
+    <li>Install the chart with <code>runners.githubConfigSecret=&lt;secret-name&gt;</code>.</li>
+  </ol>
+  <p class="hint">Delete the downloaded <code>app.json</code> and the PEM file after creating the Secret.</p>
+
+  <script>
+    document.getElementById('create').addEventListener('click', function () {
+      var org = document.getElementById('org').value.trim();
+      var appName = document.getElementById('appName').value.trim();
+      if (!/^[A-Za-z0-9-]+$/.test(org)) { alert('Enter the organization name (letters, digits and hyphens).'); return; }
+      if (!appName) { alert('Enter an App name.'); return; }
+
+      var manifest = {
+        name: appName,
+        url: 'https://github.com/' + org,
+        redirect_url: 'http://localhost:8080/callback',
+        public: false,
+        default_permissions: { organization_self_hosted_runners: 'write' },
+        hook_attributes: { active: false }
+      };
+
+      var form = document.createElement('form');
+      form.method = 'POST';
+      form.action = 'https://github.com/organizations/' + encodeURIComponent(org) + '/settings/apps/new';
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'manifest';
+      input.value = JSON.stringify(manifest);
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
+    });
+  </script>
+</body>
+</html>

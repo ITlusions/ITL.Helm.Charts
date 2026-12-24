@@ -1,5 +1,13 @@
-Runner scale set {{ .Release.Name }} is geïnstalleerd in namespace {{ .Release.Namespace }}.
+Runner scale set {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
 
-Controleer:
+Check status:
   kubectl -n {{ .Release.Namespace }} get autoscalingrunnersets
   kubectl -n {{ .Release.Namespace }} get pods
+
+If the scale set stays Pending, the controller cannot authenticate to GitHub. Check the Secret
+{{ .Values.runners.githubConfigSecret }} and the controller logs.
+
+First deployment: if you have not created a GitHub App yet, open
+  charts/itlusions-actions-runner/setup/setup.html
+in a browser. It creates the App from setup/manifest.json on GitHub and lists the remaining steps
+(create the Secret, install the chart with runners.githubConfigSecret).
