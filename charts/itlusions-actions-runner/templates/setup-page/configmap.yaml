@@ -1,0 +1,15 @@
+{{- if .Values.setupPage.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: itlusions-actions-runner
+    app.kubernetes.io/component: setup-page
+data:
+  index.html: |
+{{ .Files.Get "setup/setup.html" | indent 4 }}
+  manifest.json: |
+{{ .Files.Get "setup/manifest.json" | indent 4 }}
+{{- end }}

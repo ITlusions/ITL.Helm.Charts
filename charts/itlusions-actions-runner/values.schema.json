@@ -3,6 +3,55 @@
   "type": "object",
   "required": ["runners"],
   "properties": {
+    "setupPage": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {"type": "string", "minLength": 1},
+        "hostname": {"type": "string"},
+        "tlsSecretName": {"type": "string"},
+        "cookieSecretName": {"type": "string", "minLength": 1},
+        "ingress": {
+          "type": "object",
+          "properties": {
+            "entryPoints": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "clusterIssuer": {"type": "string"}
+          }
+        },
+        "keycloak": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "keycloakCRName": {"type": "string"},
+            "namespace": {"type": "string"},
+            "realm": {"type": "string"},
+            "issuerUrl": {"type": "string", "pattern": "^https://"},
+            "clientId": {"type": "string", "minLength": 1},
+            "allowedRole": {"type": "string", "minLength": 1},
+            "clientSecretName": {"type": "string", "minLength": 1},
+            "clientSecretKey": {"type": "string", "minLength": 1}
+          }
+        }
+      },
+      "if": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]},
+      "then": {
+        "required": ["hostname", "tlsSecretName", "ingress", "keycloak"],
+        "properties": {
+          "hostname": {"minLength": 1},
+          "tlsSecretName": {"minLength": 1},
+          "ingress": {"required": ["clusterIssuer"], "properties": {"clusterIssuer": {"minLength": 1}}},
+          "keycloak": {
+            "required": ["keycloakCRName", "namespace", "realm", "issuerUrl"],
+            "properties": {
+              "keycloakCRName": {"minLength": 1},
+              "namespace": {"minLength": 1},
+              "realm": {"minLength": 1},
+              "issuerUrl": {"minLength": 1}
+            }
+          }
+        }
+      }
+    },
     "runners": {
       "type": "object",
       "required": ["githubConfigUrl", "githubConfigSecret"],

@@ -1,0 +1,26 @@
+{{- if and .Values.setupPage.enabled .Values.setupPage.keycloak.enabled }}
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ .Values.setupPage.keycloak.clientId }}
+  namespace: {{ .Values.setupPage.keycloak.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  keycloakCRName: {{ .Values.setupPage.keycloak.keycloakCRName }}
+  realm: {{ .Values.setupPage.keycloak.realm }}
+  client:
+    displayName: {{ .Values.setupPage.keycloak.displayName | quote }}
+    description: "Login for the Actions runner GitHub App setup page"
+    enabled: true
+    loginFlows: ["STANDARD"]
+    redirectUris:
+      - {{ printf "https://%s/oauth2/callback" .Values.setupPage.hostname | quote }}
+    webOrigins:
+      - {{ printf "https://%s" .Values.setupPage.hostname | quote }}
+    auth:
+      method: client-secret
+      secretRef:
+        name: {{ .Values.setupPage.keycloak.clientSecretName }}
+        key: {{ .Values.setupPage.keycloak.clientSecretKey }}
+{{- end }}

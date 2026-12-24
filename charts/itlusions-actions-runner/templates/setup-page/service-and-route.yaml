@@ -1,0 +1,38 @@
+{{- if .Values.setupPage.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: itlusions-actions-runner
+    app.kubernetes.io/component: setup-page
+spec:
+  selector:
+    app.kubernetes.io/name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.setupPage.ingress.clusterIssuer | quote }}
+spec:
+  entryPoints:
+    {{- range .Values.setupPage.ingress.entryPoints }}
+    - {{ . }}
+    {{- end }}
+  routes:
+    - match: Host(`{{ .Values.setupPage.hostname }}`)
+      kind: Rule
+      services:
+        - name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+          port: 80
+  tls:
+    secretName: {{ .Values.setupPage.tlsSecretName }}
+{{- end }}

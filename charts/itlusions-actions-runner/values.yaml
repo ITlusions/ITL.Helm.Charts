@@ -1,4 +1,31 @@
 # Alle waarden zijn leeg of placeholders. Vul ze in per installatie (--set of eigen values-bestand).
+# Setup page, behind Keycloak login (oauth2-proxy). Off by default.
+setupPage:
+  enabled: false
+  # oauth2-proxy v7.13.0, pinned by digest.
+  image: "quay.io/oauth2-proxy/oauth2-proxy@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954"
+  # Public hostname of the setup page. Verplicht als enabled.
+  hostname: ""
+  tlsSecretName: ""
+  cookieSecretName: "runner-setup-cookie"
+  ingress:
+    entryPoints:
+      - websecure
+    clusterIssuer: ""
+  keycloak:
+    # Off = no KeycloakOIDCClient; the client must then exist in Keycloak already.
+    enabled: true
+    keycloakCRName: ""
+    namespace: ""
+    realm: ""
+    issuerUrl: ""
+    clientId: "itl-runner-setup"
+    displayName: "Actions runner GitHub App setup"
+    # Only members of this realm role can open the page.
+    allowedRole: "itl-runner-admin"
+    clientSecretName: "runner-setup-oidc-secret"
+    clientSecretKey: "clientSecret"
+
 runners:
   enabled: true
   # Org- of repo-URL waarvoor de runners registreren, bv. https://github.com/<org>. Verplicht.

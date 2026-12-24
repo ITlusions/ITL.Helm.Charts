@@ -40,7 +40,34 @@ Op een kind-cluster (Kubernetes v1.35) met de officiële controller 0.15.1: de c
 - Scale set-naam: standaard de release-naam. Zet `runners.runnerScaleSetName` om dit te overschrijven.
 - Controller: upstream zoekt de geïnstalleerde controller in het cluster op via het label `app.kubernetes.io/part-of=gha-rs-controller`. Dat werkt bij `helm install`, niet bij `helm template`. Vul `runners.controllerServiceAccount.name` en `.namespace` alleen in als er meerdere controllers draaien of als discovery faalt.
 
-## Gebruik in workflows
+## Setup-pagina (achter Keycloak-login)
+
+`setupPage.enabled=true` zet de pagina `setup/setup.html` achter oauth2-proxy (v7.13.0, digest gepind). Toegang vereist de realm-rol `setupPage.keycloak.allowedRole` (standaard `itl-runner-admin`) in de realm.
+
+Eisen buiten deze chart:
+- De realm-rol `itl-runner-admin` moet bestaan in ITL.Keycloak.Tenants (`files/realm-config/itlusions-shared.yaml`). Deze chart maakt de rol niet aan.
+- De chart maakt de KeycloakOIDCClient `setupPage.keycloak.clientId` aan; de Keycloak Operator moet draaien.
+- Een TLS-certificaat voor `setupPage.hostname` via cert-manager (`setupPage.ingress.clusterIssuer`).
+
+Installatie met pagina:
+```
+helm upgrade --install <release> charts/itlusions-actions-runner -n <namespace> \
+  -f <values>.yaml \
+  --set setupPage.enabled=true \
+  --set setupPage.hostname=<host> \
+  --set setupPage.tlsSecretName=<tls-secret> \
+  --set setupPage.ingress.clusterIssuer=<issuer> \
+  --set setupPage.keycloak.keycloakCRName=<keycloak-cr> \
+  --set setupPage.keycloak.namespace=<keycloak-namespace> \
+  --set setupPage.keycloak.realm=<realm> \
+  --set setupPage.keycloak.issuerUrl=https://<sso-host>/realms/<realm>
+```
+
+Het client-secret en het cookie-secret worden bij install gegenereerd en via `lookup` bij upgrade behouden. Ze staan niet in values.yaml.
+
+Niet getest: de login-flow tegen een echte Keycloak, en of oauth2-proxy `file://` correct serveert op `/`.
+
+
 
 ```
 runs-on: [<label>, ...]
