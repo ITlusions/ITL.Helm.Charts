@@ -1,15 +1,16 @@
+# Regular Job, not a Helm hook: a hook would run before the CNPG cluster and its app secret
+# exist. The Job retries until the database accepts connections. Its name carries the release
+# revision, because a Job's pod template is immutable.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "itlusions-openfga.name" . }}-migrate
+  name: {{ include "itlusions-openfga.name" . }}-migrate-r{{ .Release.Revision }}
   labels:
     {{- include "itlusions-openfga.labels" . | nindent 4 }}
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "-5"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    app.kubernetes.io/component: migrate
 spec:
-  backoffLimit: 3
+  backoffLimit: 30
+  ttlSecondsAfterFinished: 600
   template:
     metadata:
       labels:

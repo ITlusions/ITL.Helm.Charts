@@ -27,6 +27,24 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s:%s@%s" .Values.image.repository .Values.image.tag .Values.image.digest }}
 {{- end }}
 
+{{/* Naam van het CNPG-cluster. */}}
+{{- define "itlusions-openfga.dbName" -}}
+{{- default (printf "%s-db" .Release.Name) .Values.database.cnpg.name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* Secret met de connection string: het CNPG-app-secret, of het eigen secret. */}}
+{{- define "itlusions-openfga.datastoreSecretName" -}}
+{{- if .Values.database.cnpg.enabled -}}
+{{- printf "%s-app" (include "itlusions-openfga.dbName" .) }}
+{{- else -}}
+{{- required "datastore.uriSecretRef.name is verplicht als database.cnpg.enabled false is" .Values.datastore.uriSecretRef.name }}
+{{- end -}}
+{{- end }}
+
+{{- define "itlusions-openfga.datastoreSecretKey" -}}
+{{- if .Values.database.cnpg.enabled -}}uri{{- else -}}{{ .Values.datastore.uriSecretRef.key }}{{- end -}}
+{{- end }}
+
 {{/* Gedeelde env voor de server en de migratie-Job. */}}
 {{- define "itlusions-openfga.datastoreEnv" -}}
 - name: OPENFGA_DATASTORE_ENGINE
@@ -34,6 +52,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: OPENFGA_DATASTORE_URI
   valueFrom:
     secretKeyRef:
-      name: {{ required "datastore.uriSecretRef.name is verplicht" .Values.datastore.uriSecretRef.name }}
-      key: {{ .Values.datastore.uriSecretRef.key }}
+      name: {{ include "itlusions-openfga.datastoreSecretName" . }}
+      key: {{ include "itlusions-openfga.datastoreSecretKey" . }}
 {{- end }}
