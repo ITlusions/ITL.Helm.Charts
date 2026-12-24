@@ -1,0 +1,11 @@
+apiVersion: v2
+name: itlusions-openlane
+
+icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+description: >-
+  Openlane compliance-automatiseringsplatform (theopenlane/core). Het systeem van record
+  voor het ISO 27001-controleregister, bewijs en reviews. Gebruikt PostgreSQL via CNPG,
+  Redis, en OpenFGA voor de autorisatie van objecten.
+type: application
+version: 0.1.0
+appVersion: "v2.21.0"

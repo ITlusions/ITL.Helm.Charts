@@ -1,0 +1,9 @@
+dependencies:
+- name: itlusions-openfga
+  repository: file://../itlusions-openfga
+  version: 0.1.0
+- name: itlusions-openlane
+  repository: file://../itlusions-openlane
+  version: 0.1.0
+digest: sha256:eb34f541efe6421eb85ec504ff2b22cbfbf46c4aa98d78379f3823ac10e33c6b
+generated: "2026-12-24T07:31:55.3906397+01:00"

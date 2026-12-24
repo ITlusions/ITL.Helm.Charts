@@ -1,0 +1,22 @@
+# Minimal values for Openlane on its own. Requires an OpenFGA client secret reference and the
+# OpenFGA client id and audience. Prefer the umbrella chart itlusions-openlane-stack.
+authz:
+  hostUrl: "http://itlusions-openfga:8080"
+  createNewModel: false
+  credentials:
+    clientId: "openlane-openfga"
+    audience: "openlane-openfga"
+    issuer: "https://sts.itlusions.com/realms/itlusions"
+  clientSecretRef:
+    name: "openlane-openfga-client"
+    key: client-secret
+
+server:
+  domain: "openlane.itlusions.com"
+
+gateway:
+  enabled: true
+  hostname: "openlane.itlusions.com"
+  parentRef:
+    name: eg
+    namespace: auth

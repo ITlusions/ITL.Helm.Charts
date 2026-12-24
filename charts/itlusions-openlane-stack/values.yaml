@@ -1,0 +1,35 @@
+# Gedeelde instellingen voor de Keycloak-client van de OpenFGA-credential.
+keycloak:
+  # Namespace van de Keycloak-CR en van de KeycloakOIDCClient. De operator leest de secret daar.
+  namespace: itl-keycloak
+  keycloakCRName: itl-keycloak
+  realm: itlusions
+  # Keycloak-client met service account (client credentials) voor Openlane naar OpenFGA.
+  clientId: openlane-openfga
+  # Naam van het secret met de client secret, in de release-namespace en in keycloak.namespace.
+  secretName: openlane-openfga-client
+  secretKey: client-secret
+
+openfga:
+  database:
+    cnpg:
+      # Expliciete naam: anders botst `<release>-db` met de Openlane-cluster.
+      name: openfga-db
+  authn:
+    oidcIssuer: "https://sts.itlusions.com/realms/itlusions"
+    # Moet overeenkomen met de audience-claim van de tokens van de Openlane-client.
+    oidcAudience: "openlane-openfga"
+
+openlane:
+  database:
+    cnpg:
+      name: openlane-db
+  authz:
+    hostUrl: "http://itlusions-openfga:8080"
+    credentials:
+      clientId: openlane-openfga
+      audience: openlane-openfga
+      issuer: "https://sts.itlusions.com/realms/itlusions"
+    clientSecretRef:
+      name: openlane-openfga-client
+      key: client-secret
