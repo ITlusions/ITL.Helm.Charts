@@ -41,6 +41,7 @@ Check the chart's README and `values.yaml` for required values.
 
 - `charts/`: the Helm charts
 - `clusters/`: per-cluster manifests
+- `security/`: the minimum security level per chart, see [docs/security-levels.md](docs/security-levels.md)
 
 ## Contributing
 
