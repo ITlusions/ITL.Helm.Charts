@@ -17,8 +17,7 @@ webapp:
   # ingress is enabled, otherwise unset.
   publicUrl: ""
 
-# Sign-in for the dashboard. Hermes refuses to start a non-loopback dashboard without a
-# sign-in provider (fail-closed), so set one of these before exposing the service.
+# Sign-in for the Webapp. Set OIDC, or a username and password in existingSecret.
 # Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
 auth:
   oidc:
