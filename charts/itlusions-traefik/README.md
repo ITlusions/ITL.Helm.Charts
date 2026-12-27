@@ -53,11 +53,15 @@ Set `traefik.gateway.listeners.<name>.namespacePolicy` as a map (`from: All`). A
 [traefik-modsecurity-plugin](https://github.com/madebymode/traefik-modsecurity-plugin).
 
 - Set both `waf.enabled` and `traefik.experimental.plugins.modsecurity`.
-- Attach the middleware `<release>-waf`. On the entry point it covers every route in all namespaces, as in the
-  example. The reference is `<namespace>-<release>-waf@kubernetescrd`; a wrong name makes the routes fail.
+- Attach the middleware `<release>-waf` to each route that needs it. On an `Ingress`, use the annotation
+  `traefik.ingress.kubernetes.io/router.middlewares: <namespace>-<release>-waf@kubernetescrd`.
+- An `HTTPRoute` or `IngressRoute` can reference it only from the release namespace, unless you allow cross-namespace
+  references.
+- Attaching it to an entry point (`traefik.ports.websecure.http.middlewares`) covers every route. Do that only when
+  every application behind it passes the WAF, see below.
 - Traefik downloads the plugin at startup, so it needs outbound access to `plugins.traefik.io`.
 - It fails closed: when the WAF is unreachable, requests get HTTP 502. Use two or more `waf.replicas` in production.
-- Start with `waf.ruleEngine: DetectionOnly`, check the WAF logs for false positives, then set `On`.
+- `examples/waf.yaml` starts in `DetectionOnly`. Check the WAF logs for false positives, then set `On`.
 - Request bodies are buffered. Routes with large uploads (Git, container registry) need a higher `waf.maxBodySize`
   or a route without the WAF.
 
@@ -66,5 +70,11 @@ Set `traefik.gateway.listeners.<name>.namespacePolicy` as a map (`from: All`). A
 | `waf.enabled` | `false` | Deploy the WAF and its middleware |
 | `waf.ruleEngine` | `On` | `On`, `DetectionOnly` or `Off` |
 | `waf.paranoia` | `1` | CRS paranoia level, 1 to 4 |
+| `waf.allowedMethods` | `GET HEAD POST OPTIONS PUT PATCH DELETE` | HTTP methods the WAF accepts |
 | `waf.maxBodySize` | `10485760` | Largest request body in bytes |
 | `waf.replicas` | `1` | WAF pods |
+
+### Traffic the default rules block
+
+Synthetic requests with `ruleEngine: On` were rejected for these, so do not attach the WAF to such routes without
+tuning: Git over HTTP and Git LFS, container registries, Matrix media uploads, gRPC, and WebDAV methods.

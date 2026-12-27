@@ -75,6 +75,8 @@ spec:
               value: "http://127.0.0.1:8081"
             - name: MODSEC_RULE_ENGINE
               value: {{ .Values.waf.ruleEngine | quote }}
+            - name: ALLOWED_METHODS
+              value: {{ .Values.waf.allowedMethods | quote }}
             - name: BLOCKING_PARANOIA
               value: {{ .Values.waf.paranoia | quote }}
             - name: ANOMALY_INBOUND

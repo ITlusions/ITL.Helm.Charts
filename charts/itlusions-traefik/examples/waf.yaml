@@ -1,17 +1,13 @@
-# WAF on every HTTPS request. Combine with internal.yaml or public.yaml.
-# Replace <namespace> and <release> in the middleware reference below with yours.
+# Deploys the WAF and loads the plugin. Combine with internal.yaml or public.yaml.
+# Nothing is protected until a route references the middleware, see the README.
 traefik:
   experimental:
     plugins:
       modsecurity:
         moduleName: github.com/madebymode/traefik-modsecurity-plugin
         version: v1.7.1
-  ports:
-    websecure:
-      http:
-        middlewares:
-          # <namespace>-<release>-waf@kubernetescrd
-          - example-ns-example-waf@kubernetescrd
 
 waf:
   enabled: true
+  # Log only. Set On after checking the WAF logs for false positives.
+  ruleEngine: DetectionOnly

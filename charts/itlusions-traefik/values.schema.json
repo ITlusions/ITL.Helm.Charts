@@ -139,6 +139,10 @@
         },
         "resources": {
           "type": "object"
+        },
+        "allowedMethods": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }

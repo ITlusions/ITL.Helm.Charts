@@ -38,6 +38,8 @@ waf:
   # On blocks requests, DetectionOnly only logs them.
   ruleEngine: "On"
   paranoia: 1
+  # The CRS default is GET HEAD POST OPTIONS, which breaks REST APIs.
+  allowedMethods: "GET HEAD POST OPTIONS PUT PATCH DELETE"
   anomalyInbound: 5
   anomalyOutbound: 4
   # Largest request body in bytes. Larger requests get HTTP 413.
