@@ -5,14 +5,22 @@ It adds an optional cert-manager `Certificate`, IP allowlist `Middleware` and OW
 
 ## Install
 
+`values.yaml` holds the ITlusions public instance. `values-internal.yaml` is layered on top for the internal one.
+
 ```sh
 helm dependency update charts/itlusions-traefik
-helm upgrade --install <release> charts/itlusions-traefik \
-  --namespace <namespace> --create-namespace \
-  --values <values-file>
+
+# public
+helm upgrade --install itl-traefik charts/itlusions-traefik \
+  --namespace traefik --create-namespace --reset-values
+
+# internal
+helm upgrade --install traefik-internal charts/itlusions-traefik \
+  --namespace traefik-internal --create-namespace --reset-values \
+  --values charts/itlusions-traefik/values-internal.yaml
 ```
 
-Start from [examples/internal.yaml](examples/internal.yaml) or [examples/public.yaml](examples/public.yaml).
+Keep `--reset-values` when upgrading a release from `ITL.Traefik`, otherwise Helm reuses the old values.
 
 The upstream chart uses the release name in Service and container names. A release name with dots needs
 `traefik.fullnameOverride`, and a name longer than 52 characters is rejected. The WAF objects use a sanitised name
@@ -36,8 +44,8 @@ The upstream chart uses the release name in Service and container names. A relea
 | `certificate.dnsNames` | `[]` | DNS names (required when enabled) |
 | `certificate.issuerRef.name` | `""` | Existing issuer (required when enabled) |
 | `certificate.issuerRef.kind` | `ClusterIssuer` | `Issuer` or `ClusterIssuer` |
-| `acl.enabled` | `false` | Create the `<release>-acl` allowlist middleware |
-| `acl.sourceRange` | `[]` | Allowed IPv4 or IPv6 ranges (required when enabled) |
+| `acl.enabled` | `true` | Create the `<release>-acl` allowlist middleware |
+| `acl.sourceRange` | LAN and VPN ranges | Allowed IPv4 or IPv6 ranges (required when enabled) |
 
 Unknown keys outside `traefik` are rejected.
 
@@ -51,8 +59,8 @@ Set `traefik.gateway.listeners.<name>.namespacePolicy` as a map (`from: All`). A
 
 ## Several instances in one cluster
 
-Without the settings below, an instance also serves routes that were meant for another one, for example a public
-instance serving an internal `IngressRoute`. Give every instance its own value for:
+The values files here do not filter routes by class, so each instance also serves the other's `IngressRoute`
+objects, as the releases from `ITL.Traefik` do. To isolate the instances, give each its own value for:
 
 | Setting | Restricts |
 |---|---|
@@ -60,10 +68,8 @@ instance serving an internal `IngressRoute`. Give every instance its own value f
 | `traefik.ingressClass.name` and `traefik.providers.kubernetesIngress.ingressClass` | `Ingress` |
 | `traefik.providers.kubernetesCRD.ingressClass` | `IngressRoute`, `IngressRouteTCP`, `IngressRouteUDP` |
 
-Routes then need `spec.ingressClassName` (`Ingress`, `IngressRoute`); routes without a class are ignored. The
-examples use `example-public` and `example-internal`. `Middleware` objects are not filtered by class.
-
-This chart sets `traefik.ingressClass.isDefaultClass` to `false`.
+Routes then need a class (`spec.ingressClassName` on `Ingress`, the annotation `kubernetes.io/ingress.class` on
+`IngressRoute`); routes without one are ignored.
 
 With `providers.kubernetesCRD.ingressClass` set, the upstream dashboard `IngressRoute` needs the annotation
 `kubernetes.io/ingress.class` in `traefik.ingressRoute.dashboard.annotations`.
@@ -85,7 +91,7 @@ Set both `waf.enabled` and `traefik.experimental.plugins.modsecurity`.
   List those namespaces in `waf.middlewareNamespaces`; each gets a `<release>-waf` middleware that points at the same
   WAF. `ExtensionRef` cannot point at another namespace.
 - Entry point: `traefik.ports.<name>.http.middlewares` covers every route on that entry point only. Attaching it to
-  `websecure` does not cover plain HTTP: redirect `web` to `websecure` (as in `examples/public.yaml`) or attach it to
+  `websecure` does not cover plain HTTP: redirect `web` to `websecure` (`traefik.ports.web.http.redirections`) or attach it to
   `web` too. Do this only when every application passes the WAF.
 
 ### Availability

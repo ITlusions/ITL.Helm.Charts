@@ -1,18 +1,38 @@
-# Values under `traefik` go to the upstream chart. Only deviations from upstream are listed.
-# See examples/ for an internal (Gateway API) and a public (Ingress) instance.
+# ITlusions public Traefik instance (release itl-traefik).
+# The internal instance layers values-internal.yaml on top of this file.
+# Values under `traefik` go to the upstream chart.
 traefik:
   global:
     checkNewVersion: false
   api:
-    # Dashboard off unless a release explicitly turns it on.
     dashboard: false
   ingressClass:
-    # Several instances can share a cluster, so none of them claims to be the default.
-    isDefaultClass: false
-  experimental:
-    # Stop Traefik when a plugin cannot be loaded. Otherwise the pod turns ready and
-    # answers 404 on every route that uses the plugin.
-    abortOnPluginFailure: true
+    enabled: true
+    isDefaultClass: true
+    name: itl-traefik
+  ingressRoute:
+    healthcheck:
+      enabled: true
+  accessLog:
+    enabled: true
+  metrics:
+    prometheus:
+      service:
+        enabled: true
+        annotations:
+          prometheus.io/scrape: "true"
+          prometheus.io/port: "9100"
+          prometheus.io/path: /metrics
+  service:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: traefik.apps.public.k8s.int.itlusions.com
+    spec:
+      loadBalancerIP: 10.99.99.27
+      # Keeps the client address, which the IP allowlists need.
+      externalTrafficPolicy: Local
+  additionalArguments:
+    # Some backends, such as Keycloak on 8543, serve a certificate Traefik cannot verify.
+    - "--serversTransport.insecureSkipVerify=true"
 
 # cert-manager Certificate, for example for a Gateway listener.
 certificate:
@@ -27,12 +47,16 @@ certificate:
     kind: ClusterIssuer
     group: cert-manager.io
 
-# Traefik Middleware that only allows the listed source ranges. It does nothing until a
-# route references it.
+# Middleware <release>-acl. It does nothing until a route references it.
 acl:
-  enabled: false
-  # CIDR ranges. Required when enabled.
-  sourceRange: []
+  enabled: true
+  sourceRange:
+    - 127.0.0.1/32
+    - 10.99.1.0/24
+    - 10.99.2.0/24
+    - 10.99.99.0/24
+    - 10.99.100.0/29
+    - 192.168.1.0/24
 
 # OWASP CRS web application firewall (ModSecurity). It also needs the Traefik plugin,
 # see examples/waf.yaml. It does nothing until a route references its middleware.

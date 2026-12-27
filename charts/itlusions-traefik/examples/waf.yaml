@@ -1,4 +1,4 @@
-# Deploys the WAF and loads the plugin. Combine with internal.yaml or public.yaml.
+# Deploys the WAF and loads the plugin. Layer it on values.yaml.
 # Nothing is protected until a route references the middleware, see the README.
 traefik:
   experimental:
