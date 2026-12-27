@@ -1,0 +1,155 @@
+{{- if .Values.waf.enabled }}
+{{- if not (dig "experimental" "plugins" "modsecurity" "" .Values.traefik) }}
+{{- fail "waf.enabled needs traefik.experimental.plugins.modsecurity, see examples/waf.yaml" }}
+{{- end }}
+{{- $name := printf "%s-waf" .Release.Name | trunc 63 | trimSuffix "-" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log stderr warn;
+    events {}
+    http {
+      access_log off;
+      client_body_temp_path /tmp/client;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen 127.0.0.1:8081;
+        client_max_body_size 0;
+        location / { return 200; }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.waf.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: waf
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: waf
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: modsecurity
+          image: "{{ .Values.waf.image.repository }}:{{ .Values.waf.image.tag }}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 101
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: BACKEND
+              value: "http://127.0.0.1:8081"
+            - name: MODSEC_RULE_ENGINE
+              value: {{ .Values.waf.ruleEngine | quote }}
+            - name: BLOCKING_PARANOIA
+              value: {{ .Values.waf.paranoia | quote }}
+            - name: ANOMALY_INBOUND
+              value: {{ .Values.waf.anomalyInbound | quote }}
+            - name: ANOMALY_OUTBOUND
+              value: {{ .Values.waf.anomalyOutbound | quote }}
+            - name: MODSEC_REQ_BODY_LIMIT
+              value: {{ .Values.waf.maxBodySize | int64 | quote }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            {{- toYaml .Values.waf.resources | nindent 12 }}
+        # Answers 200 to every request the WAF approves. Never point BACKEND at a real
+        # application: the plugin would then follow its redirects.
+        - name: backend
+          image: "{{ .Values.waf.image.repository }}:{{ .Values.waf.image.tag }}"
+          command: ["nginx", "-c", "/etc/waf-backend/nginx.conf", "-g", "daemon off;"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 101
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: backend-config
+              mountPath: /etc/waf-backend
+              readOnly: true
+            - name: backend-tmp
+              mountPath: /tmp
+      volumes:
+        - name: backend-config
+          configMap:
+            name: {{ $name }}
+        - name: backend-tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  selector:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  plugin:
+    modsecurity:
+      modSecurityUrl: http://{{ $name }}.{{ .Release.Namespace }}.svc:8080
+      strictWAF: true
+      maxBodySize: {{ .Values.waf.maxBodySize | int64 }}
+      timeoutMillis: {{ .Values.waf.timeoutMillis | int64 }}
+{{- end }}

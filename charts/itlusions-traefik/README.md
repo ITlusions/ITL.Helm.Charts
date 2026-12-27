@@ -1,7 +1,7 @@
 # itlusions-traefik
 
 Wrapper around the upstream [Traefik chart](https://github.com/traefik/traefik-helm-chart) 43.4.0 (Traefik v3.8.3).
-It adds an optional cert-manager `Certificate` and an optional IP allowlist `Middleware`.
+It adds an optional cert-manager `Certificate`, IP allowlist `Middleware` and OWASP CRS web application firewall.
 
 ## Install
 
@@ -47,6 +47,24 @@ Set `traefik.gateway.listeners.<name>.namespacePolicy` as a map (`from: All`). A
 
 `GatewayClass` is cluster-wide. Give each instance its own `traefik.gatewayClass.name`.
 
-## Not included
+## Web application firewall
 
-The ModSecurity WAF that `ITL.Traefik` ships is not part of this chart.
+`examples/waf.yaml` turns on [OWASP CRS](https://coreruleset.org/) on ModSecurity, called by the
+[traefik-modsecurity-plugin](https://github.com/madebymode/traefik-modsecurity-plugin).
+
+- Set both `waf.enabled` and `traefik.experimental.plugins.modsecurity`.
+- Attach the middleware `<release>-waf`. On the entry point it covers every route in all namespaces, as in the
+  example. The reference is `<namespace>-<release>-waf@kubernetescrd`; a wrong name makes the routes fail.
+- Traefik downloads the plugin at startup, so it needs outbound access to `plugins.traefik.io`.
+- It fails closed: when the WAF is unreachable, requests get HTTP 502. Use two or more `waf.replicas` in production.
+- Start with `waf.ruleEngine: DetectionOnly`, check the WAF logs for false positives, then set `On`.
+- Request bodies are buffered. Routes with large uploads (Git, container registry) need a higher `waf.maxBodySize`
+  or a route without the WAF.
+
+| Key | Default | Description |
+|---|---|---|
+| `waf.enabled` | `false` | Deploy the WAF and its middleware |
+| `waf.ruleEngine` | `On` | `On`, `DetectionOnly` or `Off` |
+| `waf.paranoia` | `1` | CRS paranoia level, 1 to 4 |
+| `waf.maxBodySize` | `10485760` | Largest request body in bytes |
+| `waf.replicas` | `1` | WAF pods |

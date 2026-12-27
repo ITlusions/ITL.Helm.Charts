@@ -1,0 +1,17 @@
+# WAF on every HTTPS request. Combine with internal.yaml or public.yaml.
+# Replace <namespace> and <release> in the middleware reference below with yours.
+traefik:
+  experimental:
+    plugins:
+      modsecurity:
+        moduleName: github.com/madebymode/traefik-modsecurity-plugin
+        version: v1.7.1
+  ports:
+    websecure:
+      http:
+        middlewares:
+          # <namespace>-<release>-waf@kubernetescrd
+          - example-ns-example-waf@kubernetescrd
+
+waf:
+  enabled: true

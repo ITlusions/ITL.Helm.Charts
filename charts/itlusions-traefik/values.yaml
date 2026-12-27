@@ -26,3 +26,26 @@ acl:
   enabled: false
   # CIDR ranges. Required when enabled.
   sourceRange: []
+
+# OWASP CRS web application firewall (ModSecurity). It also needs the Traefik plugin,
+# see examples/waf.yaml.
+waf:
+  enabled: false
+  replicas: 1
+  image:
+    repository: owasp/modsecurity-crs
+    tag: "4.32.0-nginx-alpine-202612220412"
+  # On blocks requests, DetectionOnly only logs them.
+  ruleEngine: "On"
+  paranoia: 1
+  anomalyInbound: 5
+  anomalyOutbound: 4
+  # Largest request body in bytes. Larger requests get HTTP 413.
+  maxBodySize: 10485760
+  timeoutMillis: 2000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
