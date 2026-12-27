@@ -8,26 +8,45 @@ image:
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
 # with a Recreate strategy.
 
-# The browser Webapp, served by the gateway itself. Off by default: it refuses to serve
-# without a sign-in provider, so set `auth` first. Off = gateway only (messaging, cron).
-webapp:
+# The web UI, in its own Deployment, separate from the gateway. Off by default: it refuses
+# to start without a sign-in provider, so set `auth` first.
+# Upstream has deprecated `hermes dashboard`; check this before moving to a newer image.
+dashboard:
   enabled: false
-  port: 9120
+  port: 9119
   # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
   # ingress is enabled, otherwise unset.
   publicUrl: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
 
-# Sign-in for the Webapp. Set OIDC, or a username and password in existingSecret.
+# Sign-in for the dashboard. Set OIDC, or a username and password in auth.existingSecret.
 # Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
 auth:
   oidc:
     issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
     clientId: ""
     scopes: "openid profile email"
-  # Secret in the release namespace with extra environment variables: API keys, and for
-  # password sign-in HERMES_DASHBOARD_BASIC_AUTH_USERNAME, _PASSWORD and _SECRET.
-  # The chart does not create it.
+  # Secret for the dashboard only. For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
+  # _PASSWORD and _SECRET. The chart does not create it.
   existingSecret: ""
+
+# Secret with environment variables for both pods (model and platform API keys).
+existingSecret: ""
+
+# Blocks all incoming traffic, except from ingressFrom to the dashboard. Needs a CNI that
+# enforces NetworkPolicy.
+networkPolicy:
+  enabled: true
+  # NetworkPolicy peers allowed to reach the dashboard, e.g. your ingress controller:
+  # - namespaceSelector:
+  #     matchLabels:
+  #       kubernetes.io/metadata.name: <ingress-namespace>
+  ingressFrom: []
 
 persistence:
   enabled: true
@@ -40,7 +59,7 @@ persistence:
 
 service:
   type: ClusterIP
-  port: 9120
+  port: 9119
 
 ingress:
   enabled: false

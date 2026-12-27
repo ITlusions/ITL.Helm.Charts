@@ -1,7 +1,7 @@
-# Webapp behind Keycloak (self-hosted OIDC). The Keycloak client must be a public
+# Dashboard behind Keycloak (self-hosted OIDC). The Keycloak client must be a public
 # client with PKCE S256 and the redirect URI https://<ingress.host>/auth/callback.
 # Replace the placeholders with the release's real values.
-webapp:
+dashboard:
   enabled: true
 
 auth:
@@ -17,3 +17,9 @@ ingress:
     - secretName: "<hermes-tls-secret>"
       hosts:
         - "<hermes-host>"
+
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: "<ingress-namespace>"

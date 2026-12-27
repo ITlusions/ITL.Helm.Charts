@@ -49,8 +49,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{- define "itlusions-hermes.publicUrl" -}}
-{{- if .Values.webapp.publicUrl -}}
-{{- .Values.webapp.publicUrl -}}
+{{- if .Values.dashboard.publicUrl -}}
+{{- .Values.dashboard.publicUrl -}}
 {{- else if and .Values.ingress.enabled .Values.ingress.host -}}
 {{- printf "https://%s" .Values.ingress.host -}}
 {{- end -}}

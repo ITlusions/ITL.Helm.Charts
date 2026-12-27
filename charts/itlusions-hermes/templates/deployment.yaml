@@ -11,10 +11,12 @@ spec:
   selector:
     matchLabels:
       {{- include "itlusions-hermes.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
   template:
     metadata:
       labels:
         {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
       automountServiceAccountToken: false
@@ -22,8 +24,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        # The Webapp is configured in config.yaml only, so write the values there before
-        # the gateway starts. Other settings in the file are left alone.
+        # The gateway must not serve a web UI: that is the dashboard Deployment's job.
         - name: config
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -31,19 +32,10 @@ spec:
           args:
             - |
               [ -f "$HERMES_HOME/config.yaml" ] || cp /opt/hermes/cli-config.yaml.example "$HERMES_HOME/config.yaml"
-              hermes config set webapp.enabled "$WEBAPP_ENABLED"
-              hermes config set webapp.host 0.0.0.0
-              hermes config set webapp.port "$WEBAPP_PORT"
-              hermes config set webapp.public_url "$WEBAPP_PUBLIC_URL"
+              hermes config set webapp.enabled false
           env:
             - name: HERMES_HOME
               value: /opt/data
-            - name: WEBAPP_ENABLED
-              value: {{ .Values.webapp.enabled | quote }}
-            - name: WEBAPP_PORT
-              value: {{ .Values.webapp.port | quote }}
-            - name: WEBAPP_PUBLIC_URL
-              value: {{ include "itlusions-hermes.publicUrl" . | quote }}
           securityContext:
             runAsUser: 10000
             runAsGroup: 10000
@@ -59,49 +51,10 @@ spec:
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
-          {{- if or .Values.auth.oidc.issuer .Values.auth.oidc.clientId }}
-          env:
-            {{- if .Values.auth.oidc.issuer }}
-            - name: HERMES_DASHBOARD_OIDC_ISSUER
-              value: {{ .Values.auth.oidc.issuer | quote }}
-            {{- end }}
-            {{- if .Values.auth.oidc.clientId }}
-            - name: HERMES_DASHBOARD_OIDC_CLIENT_ID
-              value: {{ .Values.auth.oidc.clientId | quote }}
-            {{- end }}
-            {{- if .Values.auth.oidc.scopes }}
-            - name: HERMES_DASHBOARD_OIDC_SCOPES
-              value: {{ .Values.auth.oidc.scopes | quote }}
-            {{- end }}
-          {{- end }}
-          {{- if .Values.auth.existingSecret }}
+          {{- with .Values.existingSecret }}
           envFrom:
             - secretRef:
-                name: {{ .Values.auth.existingSecret }}
-          {{- end }}
-          {{- if .Values.webapp.enabled }}
-          ports:
-            - name: http
-              containerPort: {{ .Values.webapp.port }}
-              protocol: TCP
-          # /api/status is the unauthenticated status endpoint. The first start installs
-          # default plugins, so allow it time.
-          startupProbe:
-            httpGet:
-              path: /api/status
-              port: http
-            periodSeconds: 5
-            failureThreshold: 60
-          readinessProbe:
-            httpGet:
-              path: /api/status
-              port: http
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /api/status
-              port: http
-            periodSeconds: 30
+                name: {{ . }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
