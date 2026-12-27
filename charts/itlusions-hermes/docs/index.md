@@ -11,6 +11,7 @@ Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate p
 | [3.1 Security controls](3-security/3.1-security-controls.md) | What the chart and CI enforce |
 | [3.2 SPIFFE identity](3-security/3.2-spiffe-identity.md) | Workload identity and how to use it |
 | [3.3 AI workload gaps](3-security/3.3-ai-workload-gaps.md) | What is not protected yet |
+| [3.4 AI controls: implementation](3-security/3.4-ai-controls-implementation.md) | How each AI control is or will be implemented |
 | [4.1 Operations](4-operations/4.1-operations.md) | Restart, upgrade, data, troubleshooting |
 | [4.2 Auditing](4-operations/4.2-auditing.md) | What is recorded and where |
 
