@@ -1,0 +1,7 @@
+# Minimum security level per chart, ascending: basic, standard, high, ai-act.
+#
+# A chart gets the level under `minimum`, else `default`. A chart can raise its own level with the
+# `security-profile` annotation in Chart.yaml; it cannot lower it. basic adds no checks.
+# Changes need a code owner review. See docs/security-levels.md.
+default: basic
+minimum: {}
