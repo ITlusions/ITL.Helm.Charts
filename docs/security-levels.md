@@ -1,6 +1,7 @@
 # Chart security levels
 
-Each chart has a security level: `basic`, `standard`, `high` or `ai-act`, ascending. The `Security <chart>`
+Each chart has a security level, ascending: 1 = `basic`, 2 = `standard`, 3 = `high`, 4 = `ai-act`. You can write the
+number or the name; logs show both, as `3 (high)`. The `Security <chart>`
 job fails when a chart does not meet its level. The controls, the rules for scanner opt-outs and exclusions,
 and the known gaps are described in
 [Helm chart security levels](https://github.com/ITlusions/ITL.Github/blob/main/docs/helm-security-levels.md).
@@ -14,14 +15,14 @@ The checks come from `ITlusions/ITL.Github`; this repository only holds the leve
   ```yaml
   default: basic
   minimum:
-    itlusions-hellowrld: standard
+    itlusions-hellowrld: 2        # or: standard
   ```
 
 - For your own chart: add an annotation to `Chart.yaml`.
 
   ```yaml
   annotations:
-    security-profile: standard
+    security-profile: "2"         # or: standard; annotation values must be strings
   ```
 
 The higher of the two applies. Run the check locally before you raise a level:
