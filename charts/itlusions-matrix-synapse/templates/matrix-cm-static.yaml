@@ -1,0 +1,11 @@
+{{- $fullName := include "itl.matrix.synapse.name" . -}}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}-cm
+  annotations:
+    argocd.argoproj.io/sync-wave: "1" # ConfigMap is deployed first
+data:
+  homeserver.yaml: |
+{{ include "itl.matrix.synapse.homeserver" . | indent 4 }}
