@@ -6,6 +6,13 @@ traefik:
   api:
     # Dashboard off unless a release explicitly turns it on.
     dashboard: false
+  ingressClass:
+    # Several instances can share a cluster, so none of them claims to be the default.
+    isDefaultClass: false
+  experimental:
+    # Stop Traefik when a plugin cannot be loaded. Otherwise the pod turns ready and
+    # answers 404 on every route that uses the plugin.
+    abortOnPluginFailure: true
 
 # cert-manager Certificate, for example for a Gateway listener.
 certificate:
@@ -28,23 +35,37 @@ acl:
   sourceRange: []
 
 # OWASP CRS web application firewall (ModSecurity). It also needs the Traefik plugin,
-# see examples/waf.yaml.
+# see examples/waf.yaml. It does nothing until a route references its middleware.
 waf:
   enabled: false
   replicas: 1
   image:
     repository: owasp/modsecurity-crs
-    tag: "4.32.0-nginx-alpine-202612220412"
+    tag: "4.32.0-nginx-alpine-202612220412@sha256:1975f5078f8758c757e9bd5ec246a53f1583eb6199bc9f8da4003a354239abdc"
   # On blocks requests, DetectionOnly only logs them.
   ruleEngine: "On"
   paranoia: 1
   # The CRS default is GET HEAD POST OPTIONS, which breaks REST APIs.
   allowedMethods: "GET HEAD POST OPTIONS PUT PATCH DELETE"
   anomalyInbound: 5
-  anomalyOutbound: 4
   # Largest request body in bytes. Larger requests get HTTP 413.
   maxBodySize: 10485760
-  timeoutMillis: 2000
+  # How long Traefik waits for the WAF verdict, after which it answers 502. A body without
+  # file uploads near maxBodySize takes several seconds to inspect.
+  timeoutMillis: 10000
+  # ModSecurity audit log parts. The default logs no headers, bodies or rule matches,
+  # because those contain tokens, cookies and passwords. See the README before adding H.
+  auditLogParts: "AZ"
+  # Extra environment variables for the ModSecurity container. An entry replaces the
+  # variable of the same name that the chart sets.
+  extraEnv: []
+  # ModSecurity directives to tune false positives, loaded before and after the CRS rules.
+  ruleExclusions:
+    beforeCrs: ""
+    afterCrs: ""
+  # Other namespaces that get their own copy of the WAF middleware, so that routes there
+  # can reference it. The namespaces must exist.
+  middlewareNamespaces: []
   resources:
     requests:
       cpu: 100m

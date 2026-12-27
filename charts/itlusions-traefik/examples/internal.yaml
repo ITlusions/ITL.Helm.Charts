@@ -6,6 +6,10 @@ traefik:
   providers:
     kubernetesIngress:
       enabled: false
+    # Only serve IngressRoutes with spec.ingressClassName: example-internal. Middlewares are
+    # not filtered by class.
+    kubernetesCRD:
+      ingressClass: example-internal
     kubernetesGateway:
       enabled: true
   gatewayClass:

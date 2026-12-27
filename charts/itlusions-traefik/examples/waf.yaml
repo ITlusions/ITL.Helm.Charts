@@ -2,12 +2,16 @@
 # Nothing is protected until a route references the middleware, see the README.
 traefik:
   experimental:
+    # Without the plugin every route that uses the WAF answers 404, so do not start.
+    abortOnPluginFailure: true
     plugins:
       modsecurity:
         moduleName: github.com/madebymode/traefik-modsecurity-plugin
         version: v1.7.1
+        # SHA-256 of the plugin archive. Change it together with version.
+        hash: 66ef04487f9f5901754228ec7861679210809e6f4ea66c092b284eac5bcdd393
 
 waf:
   enabled: true
-  # Log only. Set On after checking the WAF logs for false positives.
+  # Log only. Set On after checking the WAF logs for false positives, see the README.
   ruleEngine: DetectionOnly

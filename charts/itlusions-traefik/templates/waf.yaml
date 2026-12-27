@@ -2,7 +2,25 @@
 {{- if not (dig "experimental" "plugins" "modsecurity" "" .Values.traefik) }}
 {{- fail "waf.enabled needs traefik.experimental.plugins.modsecurity, see examples/waf.yaml" }}
 {{- end }}
-{{- $name := printf "%s-waf" .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- $name := include "itlusions-traefik.wafName" . }}
+{{- $before := dig "beforeCrs" "" (.Values.waf.ruleExclusions | default dict) }}
+{{- $after := dig "afterCrs" "" (.Values.waf.ruleExclusions | default dict) }}
+{{- $env := dict
+  "PORT" "8080"
+  "BACKEND" "http://127.0.0.1:8081"
+  "MODSEC_RULE_ENGINE" .Values.waf.ruleEngine
+  "ALLOWED_METHODS" .Values.waf.allowedMethods
+  "BLOCKING_PARANOIA" (.Values.waf.paranoia | int64 | toString)
+  "ANOMALY_INBOUND" (.Values.waf.anomalyInbound | int64 | toString)
+  "MODSEC_REQ_BODY_LIMIT" (.Values.waf.maxBodySize | int64 | toString)
+  "MODSEC_REQ_BODY_NOFILES_LIMIT" (.Values.waf.maxBodySize | int64 | toString)
+  "MODSEC_AUDIT_LOG_PARTS" .Values.waf.auditLogParts
+  "ACCESSLOG" "/dev/null"
+  "LOGLEVEL" "crit"
+}}
+{{- range .Values.waf.extraEnv }}
+{{- $_ := unset $env .name }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -30,6 +48,14 @@ data:
         location / { return 200; }
       }
     }
+  {{- with $before }}
+  REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf: |
+    {{- . | nindent 4 }}
+  {{- end }}
+  {{- with $after }}
+  RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf: |
+    {{- . | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -51,6 +77,9 @@ spec:
       labels:
         app.kubernetes.io/name: waf
         app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        # Mounted rule files are only read at startup.
+        checksum/rule-exclusions: {{ printf "%s\n%s" $before $after | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -69,28 +98,34 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: PORT
-              value: "8080"
-            - name: BACKEND
-              value: "http://127.0.0.1:8081"
-            - name: MODSEC_RULE_ENGINE
-              value: {{ .Values.waf.ruleEngine | quote }}
-            - name: ALLOWED_METHODS
-              value: {{ .Values.waf.allowedMethods | quote }}
-            - name: BLOCKING_PARANOIA
-              value: {{ .Values.waf.paranoia | quote }}
-            - name: ANOMALY_INBOUND
-              value: {{ .Values.waf.anomalyInbound | quote }}
-            - name: ANOMALY_OUTBOUND
-              value: {{ .Values.waf.anomalyOutbound | quote }}
-            - name: MODSEC_REQ_BODY_LIMIT
-              value: {{ .Values.waf.maxBodySize | int64 | quote }}
+            {{- range $key, $value := $env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- with .Values.waf.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /healthz
               port: http
           resources:
             {{- toYaml .Values.waf.resources | nindent 12 }}
+          {{- if or $before $after }}
+          volumeMounts:
+            {{- if $before }}
+            - name: config
+              mountPath: /etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
+              subPath: REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
+              readOnly: true
+            {{- end }}
+            {{- if $after }}
+            - name: config
+              mountPath: /etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+              subPath: RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+              readOnly: true
+            {{- end }}
+          {{- end }}
         # Answers 200 to every request the WAF approves. Never point BACKEND at a real
         # application: the plugin would then follow its redirects.
         - name: backend
@@ -109,13 +144,13 @@ spec:
             limits:
               memory: 64Mi
           volumeMounts:
-            - name: backend-config
+            - name: config
               mountPath: /etc/waf-backend
               readOnly: true
             - name: backend-tmp
               mountPath: /tmp
       volumes:
-        - name: backend-config
+        - name: config
           configMap:
             name: {{ $name }}
         - name: backend-tmp
@@ -138,20 +173,23 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+{{- /* HTTPRoute and IngressRoute reference a Middleware in their own namespace. */}}
+{{- range $namespace := prepend (without (uniq (.Values.waf.middlewareNamespaces | default list)) .Release.Namespace) .Release.Namespace }}
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $namespace }}
   labels:
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
 spec:
   plugin:
     modsecurity:
-      modSecurityUrl: http://{{ $name }}.{{ .Release.Namespace }}.svc:8080
+      modSecurityUrl: http://{{ $name }}.{{ $.Release.Namespace }}.svc:8080
       strictWAF: true
-      maxBodySize: {{ .Values.waf.maxBodySize | int64 }}
-      timeoutMillis: {{ .Values.waf.timeoutMillis | int64 }}
+      maxBodySize: {{ $.Values.waf.maxBodySize | int64 }}
+      timeoutMillis: {{ $.Values.waf.timeoutMillis | int64 }}
+{{- end }}
 {{- end }}
