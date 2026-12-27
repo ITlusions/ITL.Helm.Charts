@@ -12,7 +12,7 @@ keywords:
 maintainers:
 - email: info@itlusions.com
   name: ITlusions
-name: synapse-tenant
+name: itlusions-matrix-synapse
 sources:
 - https://github.com/matrix-org/synapse
 type: application
