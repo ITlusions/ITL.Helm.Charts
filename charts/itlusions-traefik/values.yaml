@@ -1,0 +1,98 @@
+# ITlusions public Traefik instance (release itl-traefik).
+# The internal instance layers values-internal.yaml on top of this file.
+# Values under `traefik` go to the upstream chart.
+traefik:
+  global:
+    checkNewVersion: false
+  api:
+    dashboard: false
+  ingressClass:
+    enabled: true
+    isDefaultClass: true
+    name: itl-traefik
+  ingressRoute:
+    healthcheck:
+      enabled: true
+  accessLog:
+    enabled: true
+  metrics:
+    prometheus:
+      service:
+        enabled: true
+        annotations:
+          prometheus.io/scrape: "true"
+          prometheus.io/port: "9100"
+          prometheus.io/path: /metrics
+  service:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: traefik.apps.public.k8s.int.itlusions.com
+    spec:
+      loadBalancerIP: 10.99.99.27
+      # Keeps the client address, which the IP allowlists need.
+      externalTrafficPolicy: Local
+  additionalArguments:
+    # Some backends, such as Keycloak on 8543, serve a certificate Traefik cannot verify.
+    - "--serversTransport.insecureSkipVerify=true"
+
+# cert-manager Certificate, for example for a Gateway listener.
+certificate:
+  enabled: false
+  # Secret that cert-manager writes. Required when enabled.
+  secretName: ""
+  # DNS names on the certificate. Required when enabled.
+  dnsNames: []
+  issuerRef:
+    # Existing issuer. Required when enabled.
+    name: ""
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+# Middleware <release>-acl. It does nothing until a route references it.
+acl:
+  enabled: true
+  sourceRange:
+    - 127.0.0.1/32
+    - 10.99.1.0/24
+    - 10.99.2.0/24
+    - 10.99.99.0/24
+    - 10.99.100.0/29
+    - 192.168.1.0/24
+
+# OWASP CRS web application firewall (ModSecurity). It also needs the Traefik plugin,
+# see examples/waf.yaml. It does nothing until a route references its middleware.
+waf:
+  enabled: false
+  replicas: 1
+  image:
+    repository: owasp/modsecurity-crs
+    tag: "4.32.0-nginx-alpine-202612220412@sha256:1975f5078f8758c757e9bd5ec246a53f1583eb6199bc9f8da4003a354239abdc"
+  # On blocks requests, DetectionOnly only logs them.
+  ruleEngine: "On"
+  paranoia: 1
+  # The CRS default is GET HEAD POST OPTIONS, which breaks REST APIs.
+  allowedMethods: "GET HEAD POST OPTIONS PUT PATCH DELETE"
+  anomalyInbound: 5
+  # Largest request body in bytes. Larger requests get HTTP 413.
+  maxBodySize: 10485760
+  # How long Traefik waits for the WAF verdict, after which it answers 502. A body without
+  # file uploads near maxBodySize takes several seconds to inspect.
+  timeoutMillis: 10000
+  # ModSecurity audit log parts. The default logs no headers, bodies or rule matches,
+  # because those contain tokens, cookies and passwords. See the README before adding H.
+  auditLogParts: "AZ"
+  # Extra environment variables for the ModSecurity container. An entry replaces the
+  # variable of the same name that the chart sets.
+  extraEnv: []
+  # ModSecurity directives to tune false positives, loaded before and after the CRS rules.
+  ruleExclusions:
+    beforeCrs: ""
+    afterCrs: ""
+  # Other namespaces that get their own copy of the WAF middleware, so that routes there
+  # can reference it. The namespaces must exist.
+  middlewareNamespaces: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

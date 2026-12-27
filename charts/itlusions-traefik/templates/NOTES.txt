@@ -1,0 +1,49 @@
+{{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
+{{- if .Values.waf.enabled }}
+{{- $name := include "itlusions-traefik.wafName" . }}
+{{- $ref := printf "%s-%s@kubernetescrd" .Release.Namespace $name }}
+{{- $entryPoints := list }}
+{{- range $port, $config := .Values.traefik.ports }}
+{{- if $config }}
+{{- if has $ref (dig "http" "middlewares" (list) $config | default (list)) }}
+{{- $entryPoints = append $entryPoints $port }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+Web application firewall
+  Middleware reference: {{ $ref }}
+  Ingress annotation:   traefik.ingress.kubernetes.io/router.middlewares: {{ $ref }}
+  HTTPRoute and IngressRoute reference the middleware {{ $name }} in their own namespace.
+  It exists in: {{ prepend (without (uniq (.Values.waf.middlewareNamespaces | default list)) .Release.Namespace) .Release.Namespace | join ", " }}
+{{- if eq .Values.waf.ruleEngine "Off" }}
+
+  WARNING: NOTHING IS PROTECTED. waf.ruleEngine is Off.
+{{- else if eq .Values.waf.ruleEngine "DetectionOnly" }}
+
+  WARNING: NOTHING IS BLOCKED. waf.ruleEngine is DetectionOnly, so attacks are only logged.
+{{- end }}
+{{- if $entryPoints }}
+
+  Attached to entry point(s): {{ join ", " $entryPoints }}. Routes on other entry points are only covered
+  when they reference the middleware.
+{{- $web := .Values.traefik.ports.web | default dict }}
+{{- if and (not (has "web" $entryPoints)) (dig "expose" "default" false $web) (not (dig "http" "redirections" "entryPoint" "to" "" $web)) }}
+
+  WARNING: plain HTTP on the web entry point is not covered. Redirect web to websecure, or attach
+  the middleware to web too.
+{{- end }}
+{{- else }}
+
+  WARNING: NOTHING IS PROTECTED until a route references the middleware. It is not attached to
+  an entry point, and the chart cannot tell whether your routes reference it.
+{{- end }}
+{{- else }}
+
+The web application firewall is off (waf.enabled=false): no request is inspected.
+{{- end }}
+{{- if .Values.acl.enabled }}
+
+IP allowlist: {{ .Release.Namespace }}-{{ .Release.Name }}-acl@kubernetescrd
+  It applies only where a route references it.
+{{- end }}

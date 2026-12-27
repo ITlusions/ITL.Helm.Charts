@@ -73,7 +73,7 @@
       "customType": "regex",
       "fileMatch": ["^charts/[^/]+/values[^/]*\\.yaml$"],
       "matchStrings": [
-        "repository:[ \\t]*(?<depName>[^\\s]+)\\s*\\n[ \\t]*tag:[ \\t]*\"?(?<currentValue>[^\"\\s#]+)\"?"
+        "repository:[ \\t]*(?<depName>[^\\s]+)\\s*\\n[ \\t]*tag:[ \\t]*\"?(?<currentValue>[^\"\\s#@]+)(@(?<currentDigest>sha256:[a-f0-9]+))?\"?"
       ],
       "datasourceTemplate": "docker"
     },
