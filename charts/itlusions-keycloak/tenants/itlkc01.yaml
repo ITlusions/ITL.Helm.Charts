@@ -74,12 +74,11 @@ keycloak:
 
   db:
     vendor: postgres
-    host: postgres-db
     usernameSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: username
     passwordSecret:
-      name: keycloak-db-secret
+      name: keycloak-pg-owner
       key: password
 
   http:
@@ -105,7 +104,7 @@ certificate:
     - login.itlusions.com
 
 keycloakConfig:
-  enabled: false
+  enabled: true
 
 # Database Configuration for this tenant
   breakglass:
@@ -134,8 +133,6 @@ database:
   storage:
     size: 10Gi
     storageClass: ha-dbs-lh
-  legacyStorage:
-    size: 50Gi
   resources:
     requests:
       memory: 1Gi
@@ -159,7 +156,7 @@ database:
       enabled: true
       retentionHours: 48
       schedule: 0 * * * *
-    image: postgres:18
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     retentionDailyDays: 30
     retentionMonthlyDays: 180
     retentionWeeklyDays: 90

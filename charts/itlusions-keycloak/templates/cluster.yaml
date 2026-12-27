@@ -6,7 +6,7 @@ spec:
   instances: {{ .Values.keycloak.instances }}
   db:
     vendor: {{ .Values.keycloak.db.vendor }}
-    host: {{ .Values.keycloak.db.host }}
+    host: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) }}
     usernameSecret:
       name: {{ .Values.keycloak.db.usernameSecret.name }}
       key: {{ .Values.keycloak.db.usernameSecret.key }}
@@ -19,10 +19,10 @@ spec:
     httpsPort: 8543
     tlsSecret: {{ include "itl.keycloak.tenants.crName" . }}-tls
   hostname:
-    hostname: {{ .Values.keycloak.hostname.hostname }}
+    hostname: {{ .Values.keycloak.hostname.hostname | quote }}
     strict: false
   proxy:
-    headers: {{ .Values.keycloak.proxy.headers }}
+    headers: {{ .Values.keycloak.proxy.headers | quote }}
   networkPolicy:
     enabled: false
   ingress:

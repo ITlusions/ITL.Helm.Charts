@@ -1,0 +1,3 @@
+# The default render has the certificate, allowlist and WAF off; this renders them too.
+values-files:
+  - charts/itlusions-traefik/ci/full-values.yaml

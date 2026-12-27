@@ -6,6 +6,6 @@ version: 0.1.0
 appVersion: "3.6.4"
 dependencies:
   - name: argo-cd
-    version: 10.19.1
+    version: 10.20.10
     repository: https://argoproj.github.io/argo-helm
     condition: argo-cd.enabled

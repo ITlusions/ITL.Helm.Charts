@@ -180,6 +180,68 @@ identityProviderMappers:
 # Distinct from the browser-facing `svid-toggle-demo` client (owned by the demo
 # chart's own KeycloakOIDCClient CR, untouched here) - this is the backend/sidecar
 # client that actually performs the exchange on the demo's behalf.
+roles:
+  realm:
+    # Gate for the Actions runner GitHub App setup page. Assign members by hand.
+    - name: itl-runner-admin
+      description: Access to the Actions runner setup page
+    # Platform realm roles for Argo CD. Each one holds the argocd client role as a composite,
+    # so a user with the realm role gets that client role in the argocd_roles claim.
+    - name: itl-argocd-admin
+      description: Argo CD administrator
+      composites:
+        client:
+          argocd:
+            - admin
+    - name: itl-argocd-developer
+      description: Argo CD developer
+      composites:
+        client:
+          argocd:
+            - developer
+    - name: itl-argocd-viewer
+      description: Argo CD read-only viewer
+      composites:
+        client:
+          argocd:
+            - viewer
+  client:
+    argocd:
+      - name: admin
+      - name: developer
+      - name: viewer
+
+clientScopes:
+  # Carries the argocd client roles in the argocd_roles claim. The argocd clients are declared
+  # in this file, below. Turning off full scope on them is set in their own definitions.
+  - name: argocd-roles
+    description: Argo CD client roles in the argocd_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: argocd-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          claim.name: argocd_roles
+          jsonType.label: String
+          multivalued: "true"
+          usermodel.clientRoleMapping.clientId: argocd
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "false"
+      # Argo CD accepts only tokens whose audience includes its own client id (argocd).
+      # Per-action itlc tokens are issued to argocd-read/-write/-admin, so add argocd as audience.
+      - name: argocd-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: argocd
+          id.token.claim: "false"
+          access.token.claim: "true"
+
 clients:
   - clientId: svid-toggle-demo-workload-exchange
     name: "SVID toggle demo - workload token exchange"
@@ -204,3 +266,117 @@ clients:
       # The capability this client actually needs.
       jwt.authorization.grant.enabled: "true"
       jwt.authorization.grant.allowed.identity.providers: "spire-trust"
+  - clientId: argocd
+    name: "Argo CD web UI"
+    description: "Argo CD OIDC login. Client roles feed the argocd_roles claim through the argocd-roles scope."
+    enabled: true
+    protocol: openid-connect
+    # Confidential. The secret comes from the ARGOCD_CLIENT_SECRET environment variable, which
+    # the config job reads from the argocd-oidc-secret Secret that the Argo CD chart creates.
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: ${ARGOCD_CLIENT_SECRET}
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "https://argocd.itlusions.nl/auth/callback"
+    webOrigins:
+      - "https://argocd.itlusions.nl"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-cli
+    name: "Argo CD CLI"
+    description: "Public client for argocd login --sso. Uses the same argocd-roles scope as the web UI."
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8085/auth/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  # Per-action clients for itlc (ITL.ControlPlane.SDK registry: argocd.read/write/admin).
+  # Each is public (PKCE, no secret), listens on the itlc callback http://localhost:8765/callback,
+  # and is restricted by a scope mapping to one argocd client role, so its token carries only that role.
+  - clientId: argocd-read
+    name: "Argo CD read (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-write
+    name: "Argo CD write (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-admin
+    name: "Argo CD admin (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+# Scope mappings: each per-action client may carry only its own argocd client role.
+clientScopeMappings:
+  argocd:
+    - client: argocd-read
+      roles:
+        - viewer
+    - client: argocd-write
+      roles:
+        - developer
+    - client: argocd-admin
+      roles:
+        - admin

@@ -1,0 +1,36 @@
+# CI render profile (see ../.ciconfig): enables every template so that the pipeline renders
+# and validates them. Placeholders only; this is not an installable example.
+traefik:
+  experimental:
+    plugins:
+      modsecurity:
+        moduleName: github.com/madebymode/traefik-modsecurity-plugin
+        version: v1.7.1
+        hash: 66ef04487f9f5901754228ec7861679210809e6f4ea66c092b284eac5bcdd393
+
+certificate:
+  enabled: true
+  secretName: example-tls
+  dnsNames:
+    - app.example.com
+  issuerRef:
+    name: example-issuer
+
+acl:
+  enabled: true
+  sourceRange:
+    - 192.0.2.0/24
+    - 2001:db8::/32
+
+waf:
+  enabled: true
+  extraEnv:
+    - name: MODSEC_ARGUMENTS_LIMIT
+      value: "2000"
+  ruleExclusions:
+    beforeCrs: |
+      SecRule REQUEST_URI "@beginsWith /example/" "id:1000,phase:1,pass,nolog,ctl:ruleRemoveById=920420"
+    afterCrs: |
+      SecRuleRemoveById 920350
+  middlewareNamespaces:
+    - example-apps

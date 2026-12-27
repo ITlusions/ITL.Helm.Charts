@@ -1,0 +1,14 @@
+{{- if .Values.acl.enabled }}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ printf "%s-acl" .Release.Name | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  ipAllowList:
+    sourceRange:
+      {{- toYaml .Values.acl.sourceRange | nindent 6 }}
+{{- end }}

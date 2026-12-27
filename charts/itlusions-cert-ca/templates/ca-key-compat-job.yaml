@@ -14,7 +14,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: ca-key-compat
-          image: alpine/k8s:1.37.3
+          image: alpine/k8s:1.37.4
           command: ["/bin/sh", "-c"]
           args:
             - |

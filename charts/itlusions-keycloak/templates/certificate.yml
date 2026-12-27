@@ -11,7 +11,7 @@ spec:
     name: letsencrypt-issuer
     kind: ClusterIssuer
   dnsNames:
-    - {{ .Values.keycloak.hostname.hostname }}
+    - {{ .Values.keycloak.hostname.hostname | quote }}
 {{- range .Values.certificate.additionalDnsNames }}
     - {{ . }}
 {{- end }}

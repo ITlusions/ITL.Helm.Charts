@@ -1,0 +1,15 @@
+{{- if .Values.setupPage.enabled }}
+# cert-manager ignores annotations on an IngressRoute, so the certificate is requested explicitly.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "itlusions-actions-runner.setupPage.name" . }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.setupPage.tlsSecretName }}
+  dnsNames:
+    - {{ .Values.setupPage.hostname | quote }}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.setupPage.ingress.clusterIssuer | quote }}
+{{- end }}
