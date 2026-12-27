@@ -8,6 +8,7 @@ Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate p
 | [2.1 Install](2-configuration/2.1-install.md) | Requirements and install steps |
 | [2.2 Values reference](2-configuration/2.2-values-reference.md) | All chart values |
 | [2.3 Keycloak sign-in](2-configuration/2.3-keycloak-sign-in.md) | OIDC sign-in and the proposed client |
+| [2.4 Claude without an API key](2-configuration/2.4-claude-without-api-key.md) | Workload Identity Federation with SPIFFE |
 | [3.1 Security controls](3-security/3.1-security-controls.md) | What the chart and CI enforce |
 | [3.2 SPIFFE identity](3-security/3.2-spiffe-identity.md) | Workload identity and how to use it |
 | [3.3 AI workload gaps](3-security/3.3-ai-workload-gaps.md) | What is not protected yet |
@@ -24,9 +25,15 @@ Tested on kind:
 - Read-only root filesystem.
 - SPIFFE token readable by uid 10000, with the expected `sub` and `aud`.
 
+Tested on a Talos cluster with Longhorn and SPIRE:
+
+- Chat with Claude through Workload Identity Federation, without an API key.
+
 Not tested:
 
 - Keycloak login.
 - Ingress and TLS.
-- Chat with a model provider.
+- Chat with a model provider using an API key.
+- Dashboard together with Workload Identity Federation.
+- Token renewal over a long-running pod.
 - Messaging platforms.

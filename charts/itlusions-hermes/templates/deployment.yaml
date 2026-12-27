@@ -17,10 +17,17 @@ spec:
       labels:
         {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: gateway
+      {{- if .Values.anthropicFederation.enabled }}
+      annotations:
+        checksum/anthropic-proxy: {{ .Files.Get "files/anthropic-proxy.py" | sha256sum }}
+      {{- end }}
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
       automountServiceAccountToken: false
       securityContext:
+        # New volumes are owned by root; this lets uid 10000 write the state volume.
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       initContainers:
@@ -50,6 +57,46 @@ spec:
             - name: spiffe-token
               mountPath: /spiffe
         {{- end }}
+        {{- with .Values.anthropicFederation }}
+        {{- if .enabled }}
+        # Native sidecar: signs model requests with a token exchanged for the SPIFFE identity.
+        - name: anthropic-proxy
+          image: {{ include "itlusions-hermes.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          restartPolicy: Always
+          command: ["/opt/hermes/.venv/bin/python", "/etc/anthropic-proxy/anthropic-proxy.py"]
+          env:
+            - name: PROXY_PORT
+              value: {{ .port | quote }}
+            - name: SPIFFE_JWT_SVID_FILE
+              value: /spiffe/jwt_svid.token
+            - name: ANTHROPIC_FEDERATION_RULE_ID
+              value: {{ .federationRuleId | quote }}
+            - name: ANTHROPIC_ORGANIZATION_ID
+              value: {{ .organizationId | quote }}
+            - name: ANTHROPIC_SERVICE_ACCOUNT_ID
+              value: {{ .serviceAccountId | quote }}
+            - name: ANTHROPIC_WORKSPACE_ID
+              value: {{ .workspaceId | quote }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: anthropic-proxy
+              mountPath: /etc/anthropic-proxy
+              readOnly: true
+            - name: spiffe-token
+              mountPath: /spiffe
+              readOnly: true
+        {{- end }}
+        {{- end }}
         # The gateway must not serve a web UI: that is the dashboard Deployment's job.
         - name: config
           image: {{ include "itlusions-hermes.image" . }}
@@ -59,6 +106,16 @@ spec:
             - |
               [ -f "$HERMES_HOME/config.yaml" ] || cp /opt/hermes/cli-config.yaml.example "$HERMES_HOME/config.yaml"
               hermes config set webapp.enabled false
+              {{- with .Values.anthropicFederation }}
+              {{- if .enabled }}
+              # The api_key is a placeholder: the proxy replaces it with the federated token.
+              hermes config set providers.anthropic-federated.base_url "http://127.0.0.1:{{ .port }}"
+              hermes config set providers.anthropic-federated.api_mode anthropic_messages
+              hermes config set providers.anthropic-federated.api_key federated-by-proxy
+              hermes config set model.provider anthropic-federated
+              hermes config set model.default {{ .model | quote }}
+              {{- end }}
+              {{- end }}
           env:
             - name: HERMES_HOME
               value: /opt/data
@@ -124,6 +181,11 @@ spec:
         - name: spiffe-token
           emptyDir:
             medium: Memory
+        {{- end }}
+        {{- if .Values.anthropicFederation.enabled }}
+        - name: anthropic-proxy
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-anthropic-proxy
         {{- end }}
         - name: tmp
           emptyDir: {}

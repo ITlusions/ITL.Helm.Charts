@@ -1,0 +1,20 @@
+{{- if .Values.anthropicFederation.enabled }}
+{{- if not .Values.spiffe.enabled }}
+{{- fail "anthropicFederation.enabled needs spiffe.enabled" }}
+{{- end }}
+{{- if ne .Values.spiffe.audience "https://api.anthropic.com" }}
+{{- fail "anthropicFederation.enabled needs spiffe.audience=https://api.anthropic.com" }}
+{{- end }}
+{{- $_ := required "anthropicFederation.federationRuleId is required" .Values.anthropicFederation.federationRuleId }}
+{{- $_ := required "anthropicFederation.organizationId is required" .Values.anthropicFederation.organizationId }}
+{{- $_ := required "anthropicFederation.serviceAccountId is required" .Values.anthropicFederation.serviceAccountId }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}-anthropic-proxy
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+data:
+  anthropic-proxy.py: |
+    {{- .Files.Get "files/anthropic-proxy.py" | nindent 4 }}
+{{- end }}
