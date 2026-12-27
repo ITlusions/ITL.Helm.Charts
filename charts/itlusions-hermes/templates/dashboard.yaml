@@ -47,11 +47,14 @@ spec:
           command: ["/bin/sh", "-c", "until [ -f /opt/data/gateway_state.json ]; do sleep 2; done"]
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
             - name: data
               mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: dashboard
           image: {{ include "itlusions-hermes.image" . }}
@@ -115,12 +118,17 @@ spec:
             {{- toYaml .Values.dashboard.resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
             - name: data
               mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "itlusions-hermes.pvcName" . }}
