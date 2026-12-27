@@ -1,0 +1,3 @@
+# The schema check in CI does not know ClusterSPIFFEID; everything else renders as installed.
+spiffe:
+  createClusterSPIFFEID: false

@@ -16,6 +16,7 @@ data:
         jwt_svid_file_name = "jwt_svid.token"
       }
     ]
+{{- if .Values.spiffe.createClusterSPIFFEID }}
 ---
 # ClusterSPIFFEID is cluster-scoped, so the name carries the namespace.
 apiVersion: spire.spiffe.io/v1alpha1
@@ -34,4 +35,5 @@ spec:
     matchLabels:
       {{- include "itlusions-hermes.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: gateway
+{{- end }}
 {{- end }}

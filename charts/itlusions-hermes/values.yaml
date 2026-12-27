@@ -45,6 +45,9 @@ spiffe:
   trustDomain: "itlusions.local"
   # className of the SPIRE controller manager that handles the ClusterSPIFFEID. Required when enabled.
   className: "itl-spire-spire"
+  # Register the identity with a ClusterSPIFFEID. Turn off when it is registered another way, and
+  # in CI, whose schema check does not know this resource type.
+  createClusterSPIFFEID: true
   # Audience of the token: the one service that accepts it, e.g. your Keycloak realm URL.
   # Required when enabled.
   audience: "https://api.anthropic.com"
