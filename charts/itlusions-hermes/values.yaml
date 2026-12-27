@@ -1,15 +1,21 @@
 image:
   repository: docker.io/nousresearch/hermes-agent
   # Tag is pinned together with the digest, so a moved tag does not change the rollout.
-  tag: "v2026.9.24"
-  digest: "sha256:fca358f12efd65bfaaca05884166f15c0e2788375ca30d77061ac1ebc96452b7"
+  tag: "v1.1.1"
+  digest: "sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f"
   pullPolicy: IfNotPresent
 
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
 # with a Recreate strategy.
 
-dashboard:
-  port: 9119
+# The browser Webapp, served by the gateway itself. Off by default: it refuses to serve
+# without a sign-in provider, so set `auth` first. Off = gateway only (messaging, cron).
+webapp:
+  enabled: false
+  port: 9120
+  # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
+  # ingress is enabled, otherwise unset.
+  publicUrl: ""
 
 # Sign-in for the dashboard. Hermes refuses to start a non-loopback dashboard without a
 # sign-in provider (fail-closed), so set one of these before exposing the service.
@@ -19,8 +25,9 @@ auth:
     issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
     clientId: ""
     scopes: "openid profile email"
-  # Secret in the release namespace with extra environment variables (API keys, and
-  # HERMES_DASHBOARD_SESSION_TOKEN for a token-only sign-in). The chart does not create it.
+  # Secret in the release namespace with extra environment variables: API keys, and for
+  # password sign-in HERMES_DASHBOARD_BASIC_AUTH_USERNAME, _PASSWORD and _SECRET.
+  # The chart does not create it.
   existingSecret: ""
 
 persistence:
@@ -34,7 +41,7 @@ persistence:
 
 service:
   type: ClusterIP
-  port: 9119
+  port: 9120
 
 ingress:
   enabled: false
@@ -53,9 +60,6 @@ resources:
     memory: 256Mi
   limits:
     memory: 1Gi
-
-podDisruptionBudget:
-  enabled: false
 
 nodeSelector: {}
 tolerations: []

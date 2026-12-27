@@ -21,18 +21,46 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # The Webapp is configured in config.yaml only, so write the values there before
+        # the gateway starts. Other settings in the file are left alone.
+        - name: config
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              [ -f "$HERMES_HOME/config.yaml" ] || cp /opt/hermes/cli-config.yaml.example "$HERMES_HOME/config.yaml"
+              hermes config set webapp.enabled "$WEBAPP_ENABLED"
+              hermes config set webapp.host 0.0.0.0
+              hermes config set webapp.port "$WEBAPP_PORT"
+              hermes config set webapp.public_url "$WEBAPP_PUBLIC_URL"
+          env:
+            - name: HERMES_HOME
+              value: /opt/data
+            - name: WEBAPP_ENABLED
+              value: {{ .Values.webapp.enabled | quote }}
+            - name: WEBAPP_PORT
+              value: {{ .Values.webapp.port | quote }}
+            - name: WEBAPP_PUBLIC_URL
+              value: {{ include "itlusions-hermes.publicUrl" . | quote }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
       containers:
         - name: hermes
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
+          {{- if or .Values.auth.oidc.issuer .Values.auth.oidc.clientId }}
           env:
-            - name: HERMES_DASHBOARD
-              value: "1"
-            - name: HERMES_DASHBOARD_HOST
-              value: "0.0.0.0"
-            - name: HERMES_DASHBOARD_PORT
-              value: {{ .Values.dashboard.port | quote }}
             {{- if .Values.auth.oidc.issuer }}
             - name: HERMES_DASHBOARD_OIDC_ISSUER
               value: {{ .Values.auth.oidc.issuer | quote }}
@@ -45,34 +73,45 @@ spec:
             - name: HERMES_DASHBOARD_OIDC_SCOPES
               value: {{ .Values.auth.oidc.scopes | quote }}
             {{- end }}
+          {{- end }}
           {{- if .Values.auth.existingSecret }}
           envFrom:
             - secretRef:
                 name: {{ .Values.auth.existingSecret }}
           {{- end }}
+          {{- if .Values.webapp.enabled }}
           ports:
             - name: http
-              containerPort: {{ .Values.dashboard.port }}
+              containerPort: {{ .Values.webapp.port }}
               protocol: TCP
-          # /api/status is the unauthenticated status endpoint of the dashboard.
+          # /api/status is the unauthenticated status endpoint. The first start installs
+          # default plugins, so allow it time.
+          startupProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /api/status
               port: http
-            initialDelaySeconds: 15
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /api/status
               port: http
-            initialDelaySeconds: 60
             periodSeconds: 30
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          # The image starts as root and drops to uid 10000 (s6-overlay), which needs
+          # these capabilities.
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
           volumeMounts:
             - name: data
               mountPath: /opt/data
