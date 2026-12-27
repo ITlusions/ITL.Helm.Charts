@@ -1,7 +1,7 @@
 apiVersion: v2
 name: itlusions-headscale-ui
 
-icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+icon: https://itlusions.com/assets/img/icon-512.png
 description: >-
   Headplane, de beheer-webUI voor itlusions-headscale. Aparte chart en release,
   zodat Headplane los van de Headscale-server kan worden uitgerold, geschaald of
