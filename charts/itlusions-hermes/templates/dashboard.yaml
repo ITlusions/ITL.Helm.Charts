@@ -23,7 +23,7 @@ spec:
         {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: dashboard
     spec:
-      serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
+      serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}{{ if .Values.serviceAccount.create }}-dashboard{{ end }}
       automountServiceAccountToken: false
       securityContext:
         runAsUser: 10000

@@ -41,6 +41,37 @@ helm upgrade --install hermes ./charts/itlusions-hermes -f <values.yaml>
 
 Without an ingress: `kubectl port-forward svc/<release>-itlusions-hermes-dashboard 9119:9119`.
 
+## Workload identity (SPIFFE)
+
+With `spiffe.enabled=true` the gateway pod gets the identity
+`spiffe://<trust-domain>/ns/<namespace>/sa/<serviceaccount>`, and a `spiffe-helper` sidecar keeps a
+short-lived JWT-SVID in `/spiffe/jwt_svid.token` (`$SPIFFE_JWT_SVID_FILE`). See `examples/spiffe.yaml`.
+
+Needs SPIRE with its CRDs and CSI driver, and Kubernetes 1.29 or newer (native sidecar).
+
+Use the token in one of two ways:
+
+1. **Directly.** A service that verifies SPIRE tokens checks signature, issuer, audience and the exact SPIFFE ID:
+
+   ```
+   curl -H "Authorization: Bearer $(cat $SPIFFE_JWT_SVID_FILE)" https://<service>
+   ```
+
+2. **Through Keycloak.** Exchange it for an access token with the JWT authorization grant
+   (`spiffe.audience` = the realm URL). Keycloak only allows this for a confidential client, so a
+   client secret is still needed:
+
+   ```
+   curl https://<keycloak-host>/realms/<realm>/protocol/openid-connect/token \
+     -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
+     -d assertion="$(cat $SPIFFE_JWT_SVID_FILE)" \
+     -d client_id=<client-id> -d client_secret="$<SECRET_VARIABLE>"
+   ```
+
+Anything the agent's terminal can run can read this token. Grant the identity only what it needs, and
+match the full SPIFFE ID, never only the trust domain: a cluster-wide default registration may give
+other pods an identity in the same domain.
+
 ## Security limits
 
 - The split keeps the gateway unreachable and the dashboard unprivileged. It does not isolate data: both pods use the same volume, with the same keys, memory and sessions.

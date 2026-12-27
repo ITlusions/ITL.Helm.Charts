@@ -35,6 +35,28 @@ auth:
   # _PASSWORD and _SECRET. The chart does not create it.
   existingSecret: ""
 
+# SPIFFE workload identity for the gateway pod. Needs SPIRE, its CRDs and the SPIFFE CSI
+# driver in the cluster. A short-lived JWT-SVID is written to /spiffe/jwt_svid.token.
+spiffe:
+  enabled: false
+  # Your SPIRE trust domain. Required when enabled.
+  trustDomain: ""
+  # className of the SPIRE controller manager that handles the ClusterSPIFFEID. Required when enabled.
+  className: ""
+  # Audience of the token: the one service that accepts it, e.g. your Keycloak realm URL.
+  # Required when enabled.
+  audience: ""
+  helperImage:
+    repository: ghcr.io/spiffe/spiffe-helper
+    tag: "0.12.4"
+    digest: "sha256:8c63bb63f61c00ab79080fd7dea80cecb47558989c2b8d84f6a6d0dc7a1fba32"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
 # Secret with environment variables for both pods (model and platform API keys).
 existingSecret: ""
 

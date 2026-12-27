@@ -24,6 +24,32 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
+        {{- if .Values.spiffe.enabled }}
+        # Native sidecar: keeps the token in /spiffe fresh for as long as the pod runs.
+        - name: spiffe-helper
+          image: "{{ .Values.spiffe.helperImage.repository }}:{{ .Values.spiffe.helperImage.tag }}@{{ .Values.spiffe.helperImage.digest }}"
+          restartPolicy: Always
+          args: ["-config", "/etc/spiffe-helper/helper.conf"]
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.spiffe.resources | nindent 12 }}
+          volumeMounts:
+            - name: spiffe-workload-api
+              mountPath: /spiffe-workload-api
+              readOnly: true
+            - name: spiffe-helper-config
+              mountPath: /etc/spiffe-helper
+              readOnly: true
+            - name: spiffe-token
+              mountPath: /spiffe
+        {{- end }}
         # The gateway must not serve a web UI: that is the dashboard Deployment's job.
         - name: config
           image: {{ include "itlusions-hermes.image" . }}
@@ -54,6 +80,11 @@ spec:
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
+          {{- if .Values.spiffe.enabled }}
+          env:
+            - name: SPIFFE_JWT_SVID_FILE
+              value: /spiffe/jwt_svid.token
+          {{- end }}
           {{- with .Values.existingSecret }}
           envFrom:
             - secretRef:
@@ -70,6 +101,11 @@ spec:
               drop: ["ALL"]
               add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
           volumeMounts:
+            {{- if .Values.spiffe.enabled }}
+            - name: spiffe-token
+              mountPath: /spiffe
+              readOnly: true
+            {{- end }}
             - name: data
               mountPath: /opt/data
             - name: tmp
@@ -77,6 +113,18 @@ spec:
             - name: run
               mountPath: /run
       volumes:
+        {{- if .Values.spiffe.enabled }}
+        - name: spiffe-workload-api
+          csi:
+            driver: csi.spiffe.io
+            readOnly: true
+        - name: spiffe-helper-config
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-spiffe-helper
+        - name: spiffe-token
+          emptyDir:
+            medium: Memory
+        {{- end }}
         - name: tmp
           emptyDir: {}
         - name: run
