@@ -137,6 +137,19 @@ spec:
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
+          # Ready once the supervised gateway reports itself running: on a first start that is
+          # well after the container starts.
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  f=/opt/data/gateway_state.json
+                  pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$f")
+                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ]
+            periodSeconds: 10
+            timeoutSeconds: 5
           {{- if .Values.spiffe.enabled }}
           env:
             - name: SPIFFE_JWT_SVID_FILE

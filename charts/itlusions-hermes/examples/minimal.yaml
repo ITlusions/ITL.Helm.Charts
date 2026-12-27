@@ -1,3 +1,9 @@
 # Gateway only (messaging platforms and cron), no web access.
 persistence:
+  storageClass: ""
   size: 5Gi
+# Without the ITlusions identity and federation defaults from values.yaml.
+spiffe:
+  enabled: false
+anthropicFederation:
+  enabled: false

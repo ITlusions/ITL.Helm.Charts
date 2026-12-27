@@ -23,8 +23,8 @@ The image is pinned by tag and digest (`nousresearch/hermes-agent:v1.1.1`).
 | `auth.oidc.issuer`, `auth.oidc.clientId` | `""` | Keycloak sign-in: a public PKCE (S256) client. |
 | `auth.existingSecret` | `""` | Sign-in secret, dashboard only. |
 | `existingSecret` | `""` | API keys, both pods. |
-| `anthropicFederation.enabled` | `false` | Call Claude with the SPIFFE identity, without an API key. See [2.4](docs/2-configuration/2.4-claude-without-api-key.md). |
-| `anthropicFederation.federationRuleId`, `.organizationId`, `.serviceAccountId`, `.workspaceId` | `""` | IDs from the Claude Console. |
+| `anthropicFederation.enabled` | `true` | Call Claude with the SPIFFE identity, without an API key. See [2.4](docs/2-configuration/2.4-claude-without-api-key.md). |
+| `anthropicFederation.federationRuleId`, `.organizationId`, `.serviceAccountId`, `.workspaceId` | ITlusions IDs | IDs from the Claude Console. |
 | `anthropicFederation.model` | `claude-sonnet-5-6` | Model Hermes uses. |
 | `networkPolicy.enabled` | `true` | Restrict incoming traffic. |
 | `networkPolicy.ingressFrom` | `[]` | Peers allowed to reach the dashboard. Required with the ingress. |

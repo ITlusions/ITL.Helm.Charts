@@ -4,3 +4,7 @@ spiffe:
   trustDomain: "<trust-domain>"
   className: "<spire-controller-manager-class>"
   audience: "https://<keycloak-host>/realms/<realm>"
+persistence:
+  storageClass: ""
+anthropicFederation:
+  enabled: false
