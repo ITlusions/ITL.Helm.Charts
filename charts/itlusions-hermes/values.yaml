@@ -37,20 +37,18 @@ auth:
 
 # SPIFFE workload identity for the gateway pod. Needs SPIRE, its CRDs and the SPIFFE CSI
 # driver in the cluster. A short-lived JWT-SVID is written to /spiffe/jwt_svid.token.
-# The values below are for the ITlusions cluster; override them elsewhere. With release `hermes`
-# in namespace `hermes` an install needs no other input.
 spiffe:
-  enabled: true
+  enabled: false
   # Your SPIRE trust domain. Required when enabled.
-  trustDomain: "itlusions.local"
+  trustDomain: ""
   # className of the SPIRE controller manager that handles the ClusterSPIFFEID. Required when enabled.
-  className: "itl-spire-spire"
+  className: ""
   # Register the identity with a ClusterSPIFFEID. Turn off when it is registered another way, and
   # in CI, whose schema check does not know this resource type.
   createClusterSPIFFEID: true
   # Audience of the token: the one service that accepts it, e.g. your Keycloak realm URL.
   # Required when enabled.
-  audience: "https://api.anthropic.com"
+  audience: ""
   helperImage:
     repository: ghcr.io/spiffe/spiffe-helper
     tag: "0.12.4"
@@ -66,14 +64,14 @@ spiffe:
 # for a short-lived Anthropic token (Workload Identity Federation). Needs spiffe.enabled and
 # spiffe.audience=https://api.anthropic.com. The dashboard pod has no identity and cannot use it.
 # The IDs come from the Claude Console; they are identifiers, not secrets.
-# The federation rule matches spiffe://itlusions.local/ns/hermes/sa/hermes-itlusions-hermes, so
-# another release name or namespace needs its own rule.
+# A federation rule matches one identity (trust domain, namespace and ServiceAccount). See
+# examples/anthropic-federation.yaml.
 anthropicFederation:
-  enabled: true
-  federationRuleId: "fdrl_011znKu5TPwxRHvnokf8niVB"
-  organizationId: "98505781-1753-44f7-a292-8c456ccbc0f3"
-  serviceAccountId: "svac_01W5z3NWySKLRAcGe7nLuYKW"
-  workspaceId: "wrkspc_016KhZVWRtP7i3g39QLmY6b3"    # needed when the rule covers several workspaces
+  enabled: false
+  federationRuleId: ""
+  organizationId: ""
+  serviceAccountId: ""
+  workspaceId: ""    # needed when the rule covers several workspaces
   model: claude-sonnet-5-6
   # Loopback port of the proxy inside the pod.
   port: 8787

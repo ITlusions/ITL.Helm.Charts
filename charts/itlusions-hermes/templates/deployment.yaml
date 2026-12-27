@@ -150,7 +150,8 @@ spec:
                   grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ]
             periodSeconds: 10
             timeoutSeconds: 5
-          {{- if .Values.spiffe.enabled }}
+          # With federation only the proxy needs the token, so the agent does not get it.
+          {{- if and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
           env:
             - name: SPIFFE_JWT_SVID_FILE
               value: /spiffe/jwt_svid.token
@@ -171,7 +172,7 @@ spec:
               drop: ["ALL"]
               add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
           volumeMounts:
-            {{- if .Values.spiffe.enabled }}
+            {{- if and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
             - name: spiffe-token
               mountPath: /spiffe
               readOnly: true

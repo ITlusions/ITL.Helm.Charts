@@ -1,3 +1,14 @@
-# The schema check in CI does not know ClusterSPIFFEID; everything else renders as installed.
+# Renders the SPIFFE and federation sidecars so CI checks them. The values are placeholders.
+# The schema check in CI does not know ClusterSPIFFEID, so that resource is left out.
 spiffe:
+  enabled: true
+  trustDomain: example.test
+  className: example
   createClusterSPIFFEID: false
+  audience: https://api.anthropic.com
+anthropicFederation:
+  enabled: true
+  federationRuleId: fdrl_example
+  organizationId: 00000000-0000-0000-0000-000000000000
+  serviceAccountId: svac_example
+  workspaceId: wrkspc_example

@@ -6,5 +6,3 @@ spiffe:
   audience: "https://<keycloak-host>/realms/<realm>"
 persistence:
   storageClass: ""
-anthropicFederation:
-  enabled: false

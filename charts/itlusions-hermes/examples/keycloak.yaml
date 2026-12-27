@@ -25,8 +25,3 @@ networkPolicy:
           kubernetes.io/metadata.name: "<ingress-namespace>"
 persistence:
   storageClass: ""
-# Without the ITlusions identity and federation defaults from values.yaml.
-spiffe:
-  enabled: false
-anthropicFederation:
-  enabled: false

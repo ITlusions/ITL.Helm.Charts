@@ -7,6 +7,7 @@ loopback only, so only containers in this pod can use it.
 
 import http.server
 import os
+import re
 import sys
 import threading
 import time
@@ -20,6 +21,13 @@ OAUTH_BETA = "oauth-2025-04-20"
 DROP_REQUEST = {"host", "authorization", "x-api-key", "content-length", "connection",
                 "accept-encoding", "transfer-encoding", "keep-alive", "expect"}
 DROP_RESPONSE = {"content-length", "connection", "transfer-encoding", "keep-alive"}
+# Everything a chat client needs. Matched against the whole path, so dot segments never pass.
+ALLOWED = (
+    ("POST", re.compile(r"/v1/messages")),
+    ("POST", re.compile(r"/v1/messages/count_tokens")),
+    ("GET", re.compile(r"/v1/models")),
+    ("GET", re.compile(r"/v1/models/[A-Za-z0-9][A-Za-z0-9._-]*")),
+)
 
 
 def read_identity_token():
@@ -59,8 +67,9 @@ class Proxy(http.server.BaseHTTPRequestHandler):
     def _forward(self):
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else None
-        if not self.path.startswith("/v1/"):
-            return self._error(404, "only /v1/ is proxied")
+        path = self.path.split("?", 1)[0]
+        if not any(self.command == method and pattern.fullmatch(path) for method, pattern in ALLOWED):
+            return self._error(404, "this request is not proxied")
         headers = {k.lower(): v for k, v in self.headers.items() if k.lower() not in DROP_REQUEST}
         betas = [b for b in headers.get("anthropic-beta", "").split(",") if b]
         headers.setdefault("anthropic-version", "2023-06-01")  # Hermes omits it on model discovery
@@ -107,7 +116,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_GET = do_POST = do_DELETE = _forward
+    do_GET = do_POST = _forward
 
     def log_message(self, fmt, *args):
         print(fmt % args, file=sys.stderr, flush=True)
