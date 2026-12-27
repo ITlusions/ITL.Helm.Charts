@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 640" width="1040" height="640" role="img" aria-labelledby="t d">
+<title id="t">SPIFFE token flow</title>
+<desc id="d">SPIRE registers the gateway pod from the ClusterSPIFFEID. The spiffe-helper sidecar fetches a JWT-SVID over the CSI socket and writes it to a memory volume that the gateway reads. Keycloak exchange is not configured by the chart.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker></defs>
+<rect x="0" y="0" width="1040" height="640" fill="#ffffff"/>
+<g font-family="Arial, sans-serif">
+<rect x="20" y="30" width="270" height="70" rx="6" fill="#eef4ff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="155.0" y="54.0" font-size="14" fill="#1c2f7a" text-anchor="middle" font-weight="bold">ClusterSPIFFEID</text>
+<text x="155.0" y="72.0" font-size="12" fill="#1c2f7a" text-anchor="middle">&lt;namespace&gt;-&lt;fullname&gt; (chart)</text>
+<text x="155.0" y="88.0" font-size="12" fill="#1c2f7a" text-anchor="middle">selects the gateway pod</text>
+<rect x="385" y="30" width="270" height="70" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="520.0" y="54.0" font-size="14" fill="#343a40" text-anchor="middle" font-weight="bold">SPIRE controller manager</text>
+<text x="520.0" y="72.0" font-size="12" fill="#343a40" text-anchor="middle">and SPIRE server</text>
+<text x="520.0" y="88.0" font-size="12" fill="#343a40" text-anchor="middle">cluster prerequisite</text>
+<rect x="750" y="30" width="270" height="70" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="885.0" y="54.0" font-size="14" fill="#343a40" text-anchor="middle" font-weight="bold">SPIRE agent</text>
+<text x="885.0" y="72.0" font-size="12" fill="#343a40" text-anchor="middle">exposed by SPIFFE CSI driver</text>
+<text x="885.0" y="88.0" font-size="12" fill="#343a40" text-anchor="middle">cluster prerequisite</text>
+<polyline points="290,65 383,65" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<polyline points="655,65 748,65" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="337" y="56" font-size="12" fill="#212529" text-anchor="middle">read by</text>
+<text x="701" y="56" font-size="12" fill="#212529" text-anchor="middle">entry</text>
+<rect x="20" y="160" width="1000" height="180" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="40" y="182" font-size="14" fill="#212529" text-anchor="start" font-weight="bold">Gateway pod</text>
+<rect x="750" y="210" width="250" height="90" rx="6" fill="#fff4e6" stroke="#e8590c" stroke-width="1.5"/>
+<text x="875.0" y="244.0" font-size="14" fill="#7a2e05" text-anchor="middle" font-weight="bold">spiffe-helper</text>
+<text x="875.0" y="262.0" font-size="12" fill="#7a2e05" text-anchor="middle">native sidecar</text>
+<text x="875.0" y="278.0" font-size="12" fill="#7a2e05" text-anchor="middle">refreshes the token</text>
+<rect x="395" y="210" width="250" height="90" rx="6" fill="#fff4e6" stroke="#e8590c" stroke-width="1.5"/>
+<text x="520.0" y="252.0" font-size="14" fill="#7a2e05" text-anchor="middle" font-weight="bold">/spiffe (memory volume)</text>
+<text x="520.0" y="270.0" font-size="12" fill="#7a2e05" text-anchor="middle">jwt_svid.token</text>
+<rect x="40" y="210" width="250" height="90" rx="6" fill="#ebfbee" stroke="#2b8a3e" stroke-width="1.5"/>
+<text x="165.0" y="244.0" font-size="14" fill="#1b4d24" text-anchor="middle" font-weight="bold">hermes container</text>
+<text x="165.0" y="262.0" font-size="12" fill="#1b4d24" text-anchor="middle">$SPIFFE_JWT_SVID_FILE</text>
+<text x="165.0" y="278.0" font-size="12" fill="#1b4d24" text-anchor="middle">mount is read-only</text>
+<polyline points="885,100 885,208" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="877" y="130" font-size="12" fill="#212529" text-anchor="end">Workload API socket</text>
+<text x="877" y="147" font-size="12" fill="#212529" text-anchor="end">JWT-SVID for spiffe.audience</text>
+<polyline points="750,255 647,255" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="698" y="246" font-size="12" fill="#212529" text-anchor="middle">writes</text>
+<polyline points="395,255 292,255" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="343" y="246" font-size="12" fill="#212529" text-anchor="middle">read by</text>
+<rect x="20" y="420" width="300" height="90" rx="6" fill="#eef4ff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="170.0" y="454.0" font-size="14" fill="#1c2f7a" text-anchor="middle" font-weight="bold">Receiving service</text>
+<text x="170.0" y="472.0" font-size="12" fill="#1c2f7a" text-anchor="middle">verifies signature, issuer,</text>
+<text x="170.0" y="488.0" font-size="12" fill="#1c2f7a" text-anchor="middle">audience and exact SPIFFE ID</text>
+<polyline points="120,300 120,418" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="128" y="380" font-size="12" fill="#212529" text-anchor="start">Bearer token</text>
+<rect x="470" y="420" width="280" height="90" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="610.0" y="454.0" font-size="14" fill="#495057" text-anchor="middle" font-weight="bold">Keycloak (PLANNED)</text>
+<text x="610.0" y="472.0" font-size="12" fill="#495057" text-anchor="middle">JWT authorization grant;</text>
+<text x="610.0" y="488.0" font-size="12" fill="#495057" text-anchor="middle">needs SPIRE trust + client secret</text>
+<rect x="810" y="420" width="210" height="90" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="915.0" y="454.0" font-size="14" fill="#495057" text-anchor="middle" font-weight="bold">Service (PLANNED)</text>
+<text x="915.0" y="472.0" font-size="12" fill="#495057" text-anchor="middle">accepts the Keycloak</text>
+<text x="915.0" y="488.0" font-size="12" fill="#495057" text-anchor="middle">access token</text>
+<polyline points="250,300 250,380 610,380 610,418" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
+<text x="430" y="371" font-size="12" fill="#495057" text-anchor="middle">exchange (not configured by the chart, not tested)</text>
+<polyline points="750,465 808,465" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
+<text x="20" y="552" font-size="13" fill="#212529" text-anchor="start">Dashboard pod: no SPIFFE volume, no token.</text>
+<rect x="20" y="580" width="34" height="18" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="62" y="594" font-size="12" fill="#212529" text-anchor="start">solid = built by the chart, or a cluster prerequisite</text>
+<rect x="400" y="580" width="34" height="18" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="442" y="594" font-size="12" fill="#212529" text-anchor="start">dashed = planned / not built by the chart</text>
+<text x="20" y="624" font-size="12" fill="#495057" text-anchor="start">The receiving service is yours; the chart only delivers the token file.</text>
+</g>
+</svg>

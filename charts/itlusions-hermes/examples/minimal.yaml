@@ -1,0 +1,3 @@
+# Gateway only (messaging platforms and cron), no web access.
+persistence:
+  size: 5Gi

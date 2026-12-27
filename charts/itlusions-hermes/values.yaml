@@ -1,0 +1,106 @@
+image:
+  repository: docker.io/nousresearch/hermes-agent
+  # Tag is pinned together with the digest, so a moved tag does not change the rollout.
+  tag: "v1.1.1"
+  digest: "sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f"
+  pullPolicy: IfNotPresent
+
+# Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
+# with a Recreate strategy.
+
+# The web UI, in its own Deployment, separate from the gateway. Off by default: it refuses
+# to start without a sign-in provider, so set `auth` first.
+# Upstream has deprecated `hermes dashboard`; check this before moving to a newer image.
+dashboard:
+  enabled: false
+  port: 9119
+  # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
+  # ingress is enabled, otherwise unset.
+  publicUrl: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Sign-in for the dashboard. Set OIDC, or a username and password in auth.existingSecret.
+# Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
+auth:
+  oidc:
+    issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
+    clientId: ""
+    scopes: "openid profile email"
+  # Secret for the dashboard only. For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
+  # _PASSWORD and _SECRET. The chart does not create it.
+  existingSecret: ""
+
+# SPIFFE workload identity for the gateway pod. Needs SPIRE, its CRDs and the SPIFFE CSI
+# driver in the cluster. A short-lived JWT-SVID is written to /spiffe/jwt_svid.token.
+spiffe:
+  enabled: false
+  # Your SPIRE trust domain. Required when enabled.
+  trustDomain: ""
+  # className of the SPIRE controller manager that handles the ClusterSPIFFEID. Required when enabled.
+  className: ""
+  # Audience of the token: the one service that accepts it, e.g. your Keycloak realm URL.
+  # Required when enabled.
+  audience: ""
+  helperImage:
+    repository: ghcr.io/spiffe/spiffe-helper
+    tag: "0.12.4"
+    digest: "sha256:8c63bb63f61c00ab79080fd7dea80cecb47558989c2b8d84f6a6d0dc7a1fba32"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
+# Secret with environment variables for both pods (model and platform API keys).
+existingSecret: ""
+
+# Blocks all incoming traffic, except from ingressFrom to the dashboard. Needs a CNI that
+# enforces NetworkPolicy.
+networkPolicy:
+  enabled: true
+  # NetworkPolicy peers allowed to reach the dashboard, e.g. your ingress controller:
+  # - namespaceSelector:
+  #     matchLabels:
+  #       kubernetes.io/metadata.name: <ingress-namespace>
+  ingressFrom: []
+
+persistence:
+  enabled: true
+  # Empty = the cluster default StorageClass.
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  # Use an existing claim instead of creating one.
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 9119
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
