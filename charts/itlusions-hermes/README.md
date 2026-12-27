@@ -2,6 +2,8 @@
 
 Hermes Agent gateway for Kubernetes, with an optional dashboard (port 9119) in a separate pod.
 
+Full documentation: [docs/index.md](docs/index.md).
+
 ## What it deploys
 
 - Gateway `Deployment`: messaging and cron. Serves no web UI.
