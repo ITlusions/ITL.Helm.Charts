@@ -1,0 +1,28 @@
+# Values under `traefik` go to the upstream chart. Only deviations from upstream are listed.
+# See examples/ for an internal (Gateway API) and a public (Ingress) instance.
+traefik:
+  global:
+    checkNewVersion: false
+  api:
+    # Dashboard off unless a release explicitly turns it on.
+    dashboard: false
+
+# cert-manager Certificate, for example for a Gateway listener.
+certificate:
+  enabled: false
+  # Secret that cert-manager writes. Required when enabled.
+  secretName: ""
+  # DNS names on the certificate. Required when enabled.
+  dnsNames: []
+  issuerRef:
+    # Existing issuer. Required when enabled.
+    name: ""
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+# Traefik Middleware that only allows the listed source ranges. It does nothing until a
+# route references it.
+acl:
+  enabled: false
+  # CIDR ranges. Required when enabled.
+  sourceRange: []

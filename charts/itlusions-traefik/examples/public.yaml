@@ -1,0 +1,9 @@
+# Public instance: Ingress and IngressRoute, HTTP redirected to HTTPS.
+traefik:
+  ports:
+    web:
+      http:
+        redirections:
+          entryPoint:
+            to: websecure
+            scheme: https

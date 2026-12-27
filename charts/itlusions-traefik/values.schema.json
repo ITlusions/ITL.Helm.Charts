@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "secretName": {"type": "string"},
+        "dnsNames": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "issuerRef": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string"},
+            "kind": {"enum": ["Issuer", "ClusterIssuer"]},
+            "group": {"type": "string"}
+          }
+        }
+      },
+      "if": {"properties": {"enabled": {"const": true}}},
+      "then": {
+        "properties": {
+          "secretName": {"minLength": 1},
+          "dnsNames": {"minItems": 1},
+          "issuerRef": {"required": ["name"], "properties": {"name": {"minLength": 1}}}
+        }
+      }
+    },
+    "acl": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "sourceRange": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-fA-F:.]+(/[0-9]{1,3})?$"}}
+      },
+      "if": {"properties": {"enabled": {"const": true}}},
+      "then": {"properties": {"sourceRange": {"minItems": 1}}}
+    }
+  }
+}

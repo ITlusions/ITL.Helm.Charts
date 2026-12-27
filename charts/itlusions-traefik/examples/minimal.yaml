@@ -1,0 +1,2 @@
+# Upstream defaults with the dashboard off.
+traefik: {}

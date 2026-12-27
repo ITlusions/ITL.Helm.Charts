@@ -1,0 +1,45 @@
+# Internal instance: Gateway API only, HTTPS only, restricted source ranges.
+# Replace every example-* name, example.com and the documentation address ranges.
+traefik:
+  ingressClass:
+    enabled: false
+  providers:
+    kubernetesIngress:
+      enabled: false
+    kubernetesGateway:
+      enabled: true
+  gatewayClass:
+    name: example-internal
+  gateway:
+    listeners:
+      web: null
+      websecure:
+        port: 8443
+        protocol: HTTPS
+        namespacePolicy:
+          from: All
+        mode: Terminate
+        certificateRefs:
+          - name: example-internal-tls
+  ports:
+    web:
+      expose:
+        default: false
+  service:
+    spec:
+      externalTrafficPolicy: Local
+      loadBalancerSourceRanges:
+        - 192.0.2.0/24
+
+certificate:
+  enabled: true
+  secretName: example-internal-tls
+  dnsNames:
+    - "*.internal.example.com"
+  issuerRef:
+    name: example-issuer
+
+acl:
+  enabled: true
+  sourceRange:
+    - 192.0.2.0/24
