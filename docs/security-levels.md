@@ -1,6 +1,6 @@
 # Chart security levels
 
-Each chart has a security level, ascending: 1 = `basic`, 2 = `standard`, 3 = `high`, 4 = `ai-act`. You can write the
+Each chart has a security level, ascending: 1 = `basic`, 2 = `standard`, 3 = `high`, 4 = `high+ai`. You can write the
 number or the name; logs show both, as `3 (high)`. The `Security <chart>`
 job fails when a chart does not meet its level. The controls, the rules for scanner opt-outs and exclusions,
 and the known gaps are described in
@@ -33,7 +33,7 @@ security-scan level <chart>
 security-scan chart <chart>   # needs helm, trivy and kubescape on PATH
 ```
 
-`ai-act` requires a real risk classification and approval. Do not add those values to a chart without them.
+`high+ai` requires a real risk classification and approval. Do not add those values to a chart without them.
 
 ## Protection
 
