@@ -229,7 +229,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
-          image: busybox:1.37.0
+          image: busybox:1.38.0
           command: ["sh", "-c", "echo keycloak-config job complete"]
       volumes:
         - name: shared
