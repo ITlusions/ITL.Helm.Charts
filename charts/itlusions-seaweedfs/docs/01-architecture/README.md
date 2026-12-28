@@ -13,4 +13,8 @@
 - Master, volume, filer and S3 accept traffic only from this release. S3 port 8333 also accepts the namespaces in
   `networkPolicy.s3ClientNamespaces`. S3 has no Ingress.
 - A single admin replica: the UI is not highly available; storage does not depend on it.
-- gRPC and HTTP between components are not TLS-encrypted or authenticated.
+- gRPC between components uses mTLS (cert-manager, namespaced CA). HTTP stays unencrypted; volume and filer HTTP
+  reads and writes require a JWT. The S3 port is plain HTTP.
+- Encryption at rest: the filer encrypts each chunk (`seaweedfs.filer.encryptVolumeData`). The keys are stored
+  with the metadata in PostgreSQL, so this protects volume disks, not against access to the database.
+  Data written before enabling it stays unencrypted. Master and admin data are not covered.

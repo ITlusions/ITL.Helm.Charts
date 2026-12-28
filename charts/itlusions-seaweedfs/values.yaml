@@ -6,6 +6,15 @@ seaweedfs:
       enableReplication: true
       # 001: one extra copy on another volume server (one per node by anti-affinity)
       replicationPlacement: "001"
+      # mTLS between components (gRPC); certificates come from cert-manager
+      enableSecurity: true
+      # JWT on the HTTP APIs of volume servers and filer
+      securityConfig:
+        jwtSigning:
+          volumeWrite: true
+          volumeRead: true
+          filerWrite: true
+          filerRead: true
   master:
     extraVolumes: |
       - name: tmp
@@ -69,6 +78,8 @@ seaweedfs:
       capabilities:
         drop: [ALL]
   filer:
+    # Per-chunk AES-256-GCM on new writes. The keys live in the filer PostgreSQL.
+    encryptVolumeData: true
     extraVolumes: |
       - name: tmp
         emptyDir: {}
@@ -122,6 +133,8 @@ seaweedfs:
     enabled: true
     replicas: 2
     enableAuth: true
+    # No message queue broker: enableSecurity would otherwise start one
+    mqBroker: false
     # Secret with key seaweedfs_s3_config; create it outside git
     existingConfigSecret: seaweedfs-s3-config
     ingress:
