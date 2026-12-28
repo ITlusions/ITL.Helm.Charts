@@ -4,7 +4,7 @@ namespace:
 
 image:
   repository: ghcr.io/tale/headplane
-  tag: "0.8.2"   # current as of 2026-10-23 per github.com/tale/headplane's GHCR package page - re-check before deploying if this sits unreleased for a while
+  tag: "0.8.4"
 
 # Originally planned for the internal Gateway (traefik-internal) - switched
 # to the PUBLIC Traefik instance + IP allowlist 2026-10-24: the internal
