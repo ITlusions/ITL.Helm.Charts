@@ -83,8 +83,9 @@ jobs:
       packages: write
 
 
-  # Second target: the Forgejo Helm registry, without a stored secret. Off until the repository variable
-  # FORGEJO_OIDC_AUDIENCE is set. A separate job so only this one may request an identity token.
+  # Second target: Forgejo, without a stored secret. Off until the repository variable FORGEJO_OIDC_AUDIENCE is
+  # set. A separate job so only this one may request an identity token.
+  # FORGEJO_CHART_FORMAT (repository variable): oci (default, container registry), classic (Helm repository) or both.
   forgejo:
     name: Publish ${{ matrix.chart.path }} to Forgejo
     needs: [detect, publish]
@@ -97,8 +98,16 @@ jobs:
     permissions:
       actions: read
       id-token: write
+    env:
+      FORMAT: ${{ vars.FORGEJO_CHART_FORMAT || 'oci' }}
 
     steps:
+      - name: Reject an unknown chart format
+        if: env.FORMAT != 'oci' && env.FORMAT != 'classic' && env.FORMAT != 'both'
+        run: |
+          echo "Unknown FORGEJO_CHART_FORMAT: $FORMAT (use oci, classic or both)" >&2
+          exit 1
+
       - name: Download the released package
         uses: actions/download-artifact@v8
         with:
@@ -111,7 +120,27 @@ jobs:
           packages=(dist/*.tgz)
           echo "file=${packages[0]}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish to the Forgejo Helm registry
+      - name: Set up Helm
+        if: env.FORMAT != 'classic'
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: v4.3.2
+
+      # Writes a Docker config entry, which helm reads for registry credentials.
+      - name: Log in to the Forgejo registry
+        if: env.FORMAT != 'classic'
+        uses: ITlusions/ITL.Github/actions/forgejo-oidc-login@latest
+        with:
+          audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
+
+      - name: Push to the Forgejo OCI registry
+        if: env.FORMAT != 'classic'
+        env:
+          PACKAGE: ${{ steps.package.outputs.file }}
+        run: helm push "$PACKAGE" oci://git.itlusions.com/itlusions
+
+      - name: Publish to the Forgejo Helm repository
+        if: env.FORMAT != 'oci'
         uses: ITlusions/ITL.Github/actions/publish-helm-chart@latest
         with:
           chart-package: ${{ steps.package.outputs.file }}
