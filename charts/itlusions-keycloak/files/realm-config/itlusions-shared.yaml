@@ -63,6 +63,12 @@ groups:
   - name: itl-storage-owner
   - name: itl-storage-read
   - name: itl-storage-readwrite
+  # SeaweedFS admin UI cohort. Membership is managed by hand in the admin console.
+  - name: seaweedfs
+    subGroups:
+      - name: admin
+        realmRoles:
+          - itl-seaweedfs-admin
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -182,6 +188,14 @@ identityProviderMappers:
 # client that actually performs the exchange on the demo's behalf.
 roles:
   realm:
+    # Access to the SeaweedFS admin UI, checked by oauth2-proxy in the seaweedfs_roles claim.
+    - name: itl-seaweedfs-admin
+      description: SeaweedFS administrator
+      composite: true
+      composites:
+        client:
+          seaweedfs:
+            - admin
     # Gate for the Actions runner GitHub App setup page. Assign members by hand.
     - name: itl-runner-admin
       description: Access to the Actions runner setup page
@@ -206,12 +220,42 @@ roles:
           argocd:
             - viewer
   client:
+    seaweedfs:
+      - name: admin
+        description: SeaweedFS admin UI access
     argocd:
       - name: admin
       - name: developer
       - name: viewer
 
 clientScopes:
+  # Carries the user's seaweedfs client roles in the seaweedfs_roles claim. The seaweedfs client has
+  # full scope off and a client scope mapping (end of this file).
+  - name: seaweedfs-roles
+    description: SeaweedFS realm role in the seaweedfs_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: seaweedfs-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs
+          claim.name: seaweedfs_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+      - name: seaweedfs-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs
+          id.token.claim: "false"
+          access.token.claim: "true"
   # Carries the argocd client roles in the argocd_roles claim. The argocd clients are declared
   # in this file, below. Turning off full scope on them is set in their own definitions.
   - name: argocd-roles
@@ -243,6 +287,33 @@ clientScopes:
           access.token.claim: "true"
 
 clients:
+  # oauth2-proxy in front of the SeaweedFS admin UI. No secret here: Keycloak generates it.
+  # Copy it by hand into the Secret that the SeaweedFS release reads. Do not add a ${...}
+  # placeholder: the config job does not enable variable substitution.
+  - clientId: seaweedfs
+    name: "SeaweedFS admin"
+    description: "SeaweedFS admin UI login through oauth2-proxy. Access needs client role admin (granted by realm role itl-seaweedfs-admin)."
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      resource-id: "a966b3d6-2d45-49f8-882b-5b98ea1fd1b1"
+    redirectUris:
+      - "https://s3-admin.itlusions.com/oauth2/callback"
+    webOrigins:
+      - "https://s3-admin.itlusions.com"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-roles
+
   - clientId: svid-toggle-demo-workload-exchange
     name: "SVID toggle demo - workload token exchange"
     description: "Exchanges a SPIRE JWT-SVID for a Keycloak access token (ITL.Identity.Spire Phase 2/3)"
@@ -370,6 +441,10 @@ clients:
 
 # Scope mappings: each per-action client may carry only its own argocd client role.
 clientScopeMappings:
+  seaweedfs:
+    - client: seaweedfs
+      roles:
+        - admin
   argocd:
     - client: argocd-read
       roles:

@@ -1,0 +1,10 @@
+# ITlusions environment
+oauth2Proxy:
+  host: s3-admin.itlusions.com
+ingress:
+  className: itl-traefik
+  clusterIssuer: letsencrypt-issuer
+networkPolicy:
+  ingressNamespace: traefik
+  # add the namespace Loki runs in (see docs/03-loki)
+  s3ClientNamespaces: []

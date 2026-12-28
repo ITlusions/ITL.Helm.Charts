@@ -1,0 +1,83 @@
+{{- $o := .Values.oauth2Proxy }}
+{{- $name := printf "%s-oauth2-proxy" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $o.replicas }}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: {app: {{ $name }}}
+      containers:
+        - name: oauth2-proxy
+          image: {{ $o.image }}
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url={{ $o.issuerUrl }}
+            - --client-id={{ $o.clientId }}
+            - --redirect-url=https://{{ $o.host }}/oauth2/callback
+            - --oidc-groups-claim=seaweedfs_roles
+            - --allowed-group={{ $o.allowedGroup }}
+            - --scope=openid profile email
+            - --email-domain=*
+            - --code-challenge-method=S256
+            - --cookie-secure=true
+            - --reverse-proxy=true
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://{{ ternary .Release.Name (printf "%s-seaweedfs" .Release.Name) (contains "seaweedfs" .Release.Name) }}-admin:{{ .Values.seaweedfs.admin.port | default 12535 }}
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: {{ $o.existingSecret }}, key: client-secret}}
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom: {secretKeyRef: {name: {{ $o.existingSecret }}, key: cookie-secret}}
+          ports: [{name: http, containerPort: 4180}]
+          readinessProbe: {httpGet: {path: /ready, port: http}}
+          livenessProbe: {httpGet: {path: /ping, port: http}}
+          resources: {{- toYaml $o.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports: [{name: http, port: 4180, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{hosts: [{{ $o.host }}], secretName: {{ .Values.ingress.tlsSecretName }}}]
+  rules:
+    - host: {{ $o.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: {{ $name }}, port: {name: http}}}
