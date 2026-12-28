@@ -15,6 +15,6 @@ sources:
   - https://github.com/itlusions/itl.keycloak
 dependencies:
   - name: keycloak-operator
-    version: 0.1.0
+    version: 0.1.1
     repository: file://../itlusions-keycloak-operator
     condition: operator.enabled
