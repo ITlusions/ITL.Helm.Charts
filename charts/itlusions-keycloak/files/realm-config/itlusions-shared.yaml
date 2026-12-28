@@ -69,6 +69,15 @@ groups:
       - name: admin
         realmRoles:
           - itl-seaweedfs-admin
+      - name: s3-admin
+        realmRoles:
+          - itl-seaweedfs-s3-admin
+      - name: s3-developer
+        realmRoles:
+          - itl-seaweedfs-s3-developer
+      - name: s3-viewer
+        realmRoles:
+          - itl-seaweedfs-s3-viewer
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -196,6 +205,27 @@ roles:
         client:
           seaweedfs:
             - admin
+    - name: itl-seaweedfs-s3-admin
+      description: SeaweedFS S3 admin
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - admin
+    - name: itl-seaweedfs-s3-developer
+      description: SeaweedFS S3 developer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - developer
+    - name: itl-seaweedfs-s3-viewer
+      description: SeaweedFS S3 viewer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - viewer
     # Gate for the Actions runner GitHub App setup page. Assign members by hand.
     - name: itl-runner-admin
       description: Access to the Actions runner setup page
@@ -223,6 +253,10 @@ roles:
     seaweedfs:
       - name: admin
         description: SeaweedFS admin UI access
+    seaweedfs-s3:
+      - name: admin
+      - name: developer
+      - name: viewer
     argocd:
       - name: admin
       - name: developer
@@ -254,6 +288,29 @@ clientScopes:
         protocolMapper: oidc-audience-mapper
         config:
           included.client.audience: seaweedfs
+          id.token.claim: "false"
+          access.token.claim: "true"
+  - name: seaweedfs-s3-roles
+    description: SeaweedFS S3 client roles in the seaweedfs_s3_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+    protocolMappers:
+      - name: seaweedfs-s3-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs-s3
+          claim.name: seaweedfs_s3_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+      - name: seaweedfs-s3-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs-s3
           id.token.claim: "false"
           access.token.claim: "true"
   # Carries the argocd client roles in the argocd_roles claim. The argocd clients are declared
@@ -439,8 +496,33 @@ clients:
       - email
       - argocd-roles
 
+  - clientId: seaweedfs-s3
+    name: "SeaweedFS S3 API"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+    redirectUris:
+      - "http://127.0.0.1:8250/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-s3-roles
+
 # Scope mappings: each per-action client may carry only its own argocd client role.
 clientScopeMappings:
+  seaweedfs-s3:
+    - client: seaweedfs-s3
+      roles:
+        - admin
+        - developer
+        - viewer
   seaweedfs:
     - client: seaweedfs
       roles:
