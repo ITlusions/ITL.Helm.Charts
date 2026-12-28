@@ -63,6 +63,18 @@ groups:
   - name: itl-storage-owner
   - name: itl-storage-read
   - name: itl-storage-readwrite
+  # Grafana cohorts. Membership is managed by hand in the admin console.
+  - name: grafana
+    subGroups:
+      - name: admin
+        realmRoles:
+          - itl-grafana-admin
+      - name: developer
+        realmRoles:
+          - itl-grafana-developer
+      - name: viewer
+        realmRoles:
+          - itl-grafana-viewer
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -205,13 +217,54 @@ roles:
         client:
           argocd:
             - viewer
+    - name: itl-grafana-admin
+      description: Grafana administrator
+      composites:
+        client:
+          grafana:
+            - admin
+    - name: itl-grafana-developer
+      description: Grafana editor
+      composites:
+        client:
+          grafana:
+            - developer
+    - name: itl-grafana-viewer
+      description: Grafana read-only viewer
+      composites:
+        client:
+          grafana:
+            - viewer
   client:
     argocd:
       - name: admin
       - name: developer
       - name: viewer
+    grafana:
+      - name: admin
+      - name: developer
+      - name: viewer
 
 clientScopes:
+  # Carries the grafana client roles in the grafana_roles claim.
+  - name: grafana-roles
+    description: Grafana client roles in the grafana_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: grafana-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          claim.name: grafana_roles
+          jsonType.label: String
+          multivalued: "true"
+          usermodel.clientRoleMapping.clientId: grafana
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
   # Carries the argocd client roles in the argocd_roles claim. The argocd clients are declared
   # in this file, below. Turning off full scope on them is set in their own definitions.
   - name: argocd-roles
@@ -243,6 +296,31 @@ clientScopes:
           access.token.claim: "true"
 
 clients:
+  # No secret here: Keycloak generates it. Copy it into the grafana-oidc Secret of the logging release.
+  - clientId: grafana
+    name: "Grafana"
+    description: "Grafana login. Client roles feed the grafana_roles claim through the grafana-roles scope."
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "https://grafana.itlusions.com/login"
+    redirectUris:
+      - "https://grafana.itlusions.com/login/generic_oauth"
+    webOrigins:
+      - "https://grafana.itlusions.com"
+    defaultClientScopes:
+      - profile
+      - email
+      - grafana-roles
+
   - clientId: svid-toggle-demo-workload-exchange
     name: "SVID toggle demo - workload token exchange"
     description: "Exchanges a SPIRE JWT-SVID for a Keycloak access token (ITL.Identity.Spire Phase 2/3)"
