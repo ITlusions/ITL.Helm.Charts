@@ -1,0 +1,24 @@
+# One Loki replica on a volume, without object storage. Not highly available.
+# Choose this or the default at the first install: switching the storage later hides the old logs.
+loki:
+  loki:
+    commonConfig:
+      replication_factor: 1
+    storage:
+      type: filesystem
+    schemaConfig:
+      configs:
+        - from: "2024-04-01"
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index:
+            prefix: index_
+            period: 24h
+    compactor:
+      retention_enabled: true
+      delete_request_store: filesystem
+  singleBinary:
+    replicas: 1
+    extraArgs: []
+    extraEnvFrom: []

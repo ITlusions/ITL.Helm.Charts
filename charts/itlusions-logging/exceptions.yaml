@@ -1,0 +1,131 @@
+# Owner: Platform team. Request: PR #68. Review by 2027-12-27.
+# Accepted kubescape findings, each limited to the resources its reason covers. Findings that are not
+# listed here stay visible on purpose: they are still to be fixed or decided.
+kubescape:
+  # Alloy reads pod logs through the Kubernetes API, so it needs its service account token. The role is limited to pods, logs, namespaces and nodes.
+  - name: alloy-needs-api-token
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: DaemonSet
+          name: ".*-alloy"
+      - designatorType: Attributes
+        attributes:
+          kind: ServiceAccount
+          name: ".*-alloy"
+      - designatorType: Attributes
+        attributes:
+          kind: ClusterRole
+          name: ".*-alloy"
+      - designatorType: Attributes
+        attributes:
+          kind: ClusterRoleBinding
+          name: ".*-alloy"
+    posturePolicies:
+      - controlID: C-0034
+      - controlID: C-0053
+      - controlID: C-0190
+      - controlID: C-0261
+  # The Loki config holds ${S3_...} placeholders that are filled from a Secret at start, not credentials.
+  - name: config-placeholders-not-credentials
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: ConfigMap
+          name: loki
+    posturePolicies:
+      - controlID: C-0012
+  # CI renders without a namespace; an install uses the namespace given to Helm.
+  - name: rendered-without-namespace
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: StatefulSet
+          name: ".*-loki"
+      - designatorType: Attributes
+        attributes:
+          kind: DaemonSet
+          name: ".*-alloy"
+      - designatorType: Attributes
+        attributes:
+          kind: Deployment
+          name: ".*-grafana"
+    posturePolicies:
+      - controlID: C-0061
+  # Loki and Alloy read their configuration from a ConfigMap.
+  - name: components-mount-their-config
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: StatefulSet
+          name: ".*-loki"
+      - designatorType: Attributes
+        attributes:
+          kind: DaemonSet
+          name: ".*-alloy"
+    posturePolicies:
+      - controlID: C-0258
+  # Image signature verification is a cluster admission policy, not a chart setting.
+  - name: image-signatures-cluster-policy
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: StatefulSet
+          name: ".*-loki"
+      - designatorType: Attributes
+        attributes:
+          kind: DaemonSet
+          name: ".*-alloy"
+      - designatorType: Attributes
+        attributes:
+          kind: Deployment
+          name: ".*-grafana"
+    posturePolicies:
+      - controlID: C-0236
+      - controlID: C-0237
+  # The upstream Alloy chart has no probe settings for the config reloader. Alloy itself has both probes.
+  - name: config-reloader-has-no-probes
+    policyType: postureExceptionPolicy
+    owner: Platform team
+    expires: 2027-12-27
+    request: "PR #68"
+    actions:
+      - alertAndMoveOn
+    resources:
+      - designatorType: Attributes
+        attributes:
+          kind: DaemonSet
+          name: ".*-alloy"
+    posturePolicies:
+      - controlID: C-0018
+      - controlID: C-0056

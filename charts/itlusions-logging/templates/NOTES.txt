@@ -1,5 +1,12 @@
-Pod logs are stored in Loki and can be queried in Grafana (Explore > Loki), for example: {namespace="kube-system"}
+Pod logs are collected by Alloy and stored in Loki.
+{{- if ne .Values.loki.loki.storage.type "filesystem" }}
+Loki starts only when the object storage Secret exists (see the README).
+{{- end }}
+{{- if .Values.grafana.enabled }}
 
-Open Grafana:
-  kubectl -n {{ .Release.Namespace }} get svc -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/name=grafana
-  kubectl -n {{ .Release.Namespace }} port-forward svc/<grafana-service> 3000:80
+Query them in Grafana (Explore > Loki), for example: {namespace="kube-system"}
+{{- else }}
+
+Add this Loki datasource to your Grafana:
+  {{ include "itlusions-logging.lokiUrl" . }}
+{{- end }}
