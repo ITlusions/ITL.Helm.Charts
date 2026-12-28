@@ -1,0 +1,22 @@
+# Trivy ignore entries match on ID only: its paths filter is per file and the chart renders to one file.
+# Each entry therefore also hides the same ID on any other resource of this chart. Review new resources by hand.
+trivy:
+  misconfigurations:
+    - id: KSV-0044
+      statement: >-
+        ClusterRole argocd-application-controller (upstream argo-cd chart) has wildcard verbs on all resources, because the controller creates, updates and prunes whatever kinds the Applications declare.
+      owner: Platform team
+      expires: "2027-03-28"
+      request: "PR #80"
+    - id: KSV-0046
+      statement: >-
+        ClusterRole argocd-application-controller manages all resources to sync and prune Applications. ClusterRole argocd-server has get, patch and delete on all resources (and update on finalizers) so users can view and act on application resources in the UI and CLI.
+      owner: Platform team
+      expires: "2027-03-28"
+      request: "PR #80"
+    - id: KSV-0109
+      statement: >-
+        False positives, no secret values. ConfigMap argocd-cm holds the reference $argocd-oidc-secret:clientSecret. ConfigMap keycloak-setup holds a Python script whose variable names contain secret and token; it reads the values from environment variables set from Secrets.
+      owner: Platform team
+      expires: "2027-03-28"
+      request: "PR #80"

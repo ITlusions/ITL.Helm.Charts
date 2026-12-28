@@ -85,13 +85,18 @@ spec:
               value: {{ .Values.setup.realmRoles.enabled | quote }}
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
             - name: scripts
               mountPath: /scripts
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: scripts
           configMap:
             name: {{ .Release.Name }}-keycloak-setup
