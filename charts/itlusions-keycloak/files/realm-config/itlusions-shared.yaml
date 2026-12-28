@@ -63,6 +63,21 @@ groups:
   - name: itl-storage-owner
   - name: itl-storage-read
   - name: itl-storage-readwrite
+  # SeaweedFS admin UI cohort. Membership is managed by hand in the admin console.
+  - name: seaweedfs
+    subGroups:
+      - name: admin
+        realmRoles:
+          - itl-seaweedfs-admin
+      - name: s3-admin
+        realmRoles:
+          - itl-seaweedfs-s3-admin
+      - name: s3-developer
+        realmRoles:
+          - itl-seaweedfs-s3-developer
+      - name: s3-viewer
+        realmRoles:
+          - itl-seaweedfs-s3-viewer
   # Grafana cohorts. Membership is managed by hand in the admin console.
   - name: grafana
     subGroups:
@@ -194,6 +209,35 @@ identityProviderMappers:
 # client that actually performs the exchange on the demo's behalf.
 roles:
   realm:
+    # Access to the SeaweedFS admin UI, checked by oauth2-proxy in the seaweedfs_roles claim.
+    - name: itl-seaweedfs-admin
+      description: SeaweedFS administrator
+      composite: true
+      composites:
+        client:
+          seaweedfs:
+            - admin
+    - name: itl-seaweedfs-s3-admin
+      description: SeaweedFS S3 admin
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - admin
+    - name: itl-seaweedfs-s3-developer
+      description: SeaweedFS S3 developer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - developer
+    - name: itl-seaweedfs-s3-viewer
+      description: SeaweedFS S3 viewer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - viewer
     # Gate for the Actions runner GitHub App setup page. Assign members by hand.
     - name: itl-runner-admin
       description: Access to the Actions runner setup page
@@ -236,6 +280,13 @@ roles:
           grafana:
             - viewer
   client:
+    seaweedfs:
+      - name: admin
+        description: SeaweedFS admin UI access
+    seaweedfs-s3:
+      - name: admin
+      - name: developer
+      - name: viewer
     argocd:
       - name: admin
       - name: developer
@@ -246,6 +297,56 @@ roles:
       - name: viewer
 
 clientScopes:
+  # Carries the user's seaweedfs client roles in the seaweedfs_roles claim. The seaweedfs client has
+  # full scope off and a client scope mapping (end of this file).
+  - name: seaweedfs-roles
+    description: SeaweedFS realm role in the seaweedfs_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: seaweedfs-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs
+          claim.name: seaweedfs_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+      - name: seaweedfs-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs
+          id.token.claim: "false"
+          access.token.claim: "true"
+  - name: seaweedfs-s3-roles
+    description: SeaweedFS S3 client roles in the seaweedfs_s3_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+    protocolMappers:
+      - name: seaweedfs-s3-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs-s3
+          claim.name: seaweedfs_s3_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+      - name: seaweedfs-s3-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs-s3
+          id.token.claim: "false"
+          access.token.claim: "true"
   # Carries the grafana client roles in the grafana_roles claim.
   - name: grafana-roles
     description: Grafana client roles in the grafana_roles claim
@@ -296,6 +397,33 @@ clientScopes:
           access.token.claim: "true"
 
 clients:
+  # oauth2-proxy in front of the SeaweedFS admin UI. No secret here: Keycloak generates it.
+  # Copy it by hand into the Secret that the SeaweedFS release reads. Do not add a ${...}
+  # placeholder: the config job does not enable variable substitution.
+  - clientId: seaweedfs
+    name: "SeaweedFS admin"
+    description: "SeaweedFS admin UI login through oauth2-proxy. Access needs client role admin (granted by realm role itl-seaweedfs-admin)."
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      resource-id: "a966b3d6-2d45-49f8-882b-5b98ea1fd1b1"
+    redirectUris:
+      - "https://s3-admin.itlusions.com/oauth2/callback"
+    webOrigins:
+      - "https://s3-admin.itlusions.com"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-roles
+
   # No secret here: Keycloak generates it. Copy it into the grafana-oidc Secret of the logging release.
   - clientId: grafana
     name: "Grafana"
@@ -446,8 +574,37 @@ clients:
       - email
       - argocd-roles
 
+  - clientId: seaweedfs-s3
+    name: "SeaweedFS S3 API"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+    redirectUris:
+      - "http://127.0.0.1:8250/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-s3-roles
+
 # Scope mappings: each per-action client may carry only its own argocd client role.
 clientScopeMappings:
+  seaweedfs-s3:
+    - client: seaweedfs-s3
+      roles:
+        - admin
+        - developer
+        - viewer
+  seaweedfs:
+    - client: seaweedfs
+      roles:
+        - admin
   argocd:
     - client: argocd-read
       roles:

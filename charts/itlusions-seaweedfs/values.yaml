@@ -1,0 +1,244 @@
+# SeaweedFS subchart. storageClass "" means the cluster default (Longhorn).
+seaweedfs:
+  global:
+    seaweedfs:
+      createClusterRole: false
+      enableReplication: true
+      # 001: one extra copy on another volume server (one per node by anti-affinity)
+      replicationPlacement: "001"
+      # mTLS between components (gRPC); certificates come from cert-manager
+      enableSecurity: true
+      # JWT on the HTTP APIs of volume servers and filer
+      securityConfig:
+        jwtSigning:
+          volumeWrite: true
+          volumeRead: true
+          filerWrite: true
+          filerRead: true
+  master:
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+    replicas: 3
+    data:
+      type: persistentVolumeClaim
+      size: 2Gi
+      storageClass: ""
+    logs:
+      type: emptyDir
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      enabled: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+  volume:
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+    replicas: 3
+    dataDirs:
+      - name: data1
+        type: persistentVolumeClaim
+        size: 100Gi
+        storageClass: ""
+        maxVolumes: 0
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {memory: 2Gi}
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      enabled: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+  filer:
+    # Per-chunk AES-256-GCM on new writes. The keys live in the filer PostgreSQL.
+    encryptVolumeData: true
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+    replicas: 2
+    data:
+      type: emptyDir
+    logs:
+      type: emptyDir
+    extraEnvironmentVars:
+      WEED_LEVELDB2_ENABLED: "false"
+      WEED_POSTGRES2_ENABLED: "true"
+      WEED_POSTGRES2_HOSTNAME: seaweedfs-postgres-rw
+      WEED_POSTGRES2_PORT: "5432"
+      WEED_POSTGRES2_DATABASE: seaweedfs
+      WEED_POSTGRES2_SSLMODE: require
+      WEED_POSTGRES2_CREATETABLE: >-
+        CREATE TABLE IF NOT EXISTS "%s" (dirhash BIGINT, name VARCHAR(65535),
+        directory VARCHAR(65535), meta bytea, PRIMARY KEY (dirhash, name));
+    secretExtraEnvironmentVars:
+      WEED_POSTGRES2_USERNAME:
+        secretKeyRef: {name: seaweedfs-filer-db, key: username}
+      WEED_POSTGRES2_PASSWORD:
+        secretKeyRef: {name: seaweedfs-filer-db, key: password}
+    resources:
+      requests: {cpu: 200m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      enabled: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+  s3:
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+    enabled: true
+    replicas: 2
+    enableAuth: true
+    # No message queue broker: enableSecurity would otherwise start one
+    mqBroker: false
+    # Secret with key seaweedfs_s3_config; create it outside git
+    existingConfigSecret: seaweedfs-s3-config
+    ingress:
+      enabled: false
+    logs:
+      type: emptyDir
+    affinity: |
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/instance: {{ .Release.Name }}
+                app.kubernetes.io/component: s3
+            topologyKey: kubernetes.io/hostname
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      enabled: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+  admin:
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+    enabled: true
+    # No built-in password: only oauth2-proxy can reach it (NetworkPolicy)
+    allowInsecureBind: true
+    data:
+      type: persistentVolumeClaim
+      size: 2Gi
+      storageClass: ""
+    logs:
+      type: emptyDir
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    podSecurityContext:
+      enabled: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      enabled: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+
+oauth2Proxy:
+  image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+  replicas: 2
+  host: s3-admin.itlusions.com
+  issuerUrl: https://sts.itlusions.com/realms/itlusions
+  clientId: seaweedfs
+  # Secret keys: client-secret, cookie-secret (32 bytes)
+  existingSecret: seaweedfs-oauth2-proxy
+  allowedGroup: admin
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 128Mi}
+
+ingress:
+  className: itl-traefik
+  clusterIssuer: letsencrypt-issuer
+  tlsSecretName: seaweedfs-admin-tls
+
+networkPolicy:
+  # namespace of the ingress controller
+  ingressNamespace: traefik
+  # Namespaces (besides this release) allowed to use the S3 API on port 8333, e.g. the
+  # release namespace of itlusions-logging for Loki. Empty means no outside clients.
+  s3ClientNamespaces: []
+
+# PostgreSQL for the filer (CloudNativePG operator required). Backups are NOT configured.
+postgres:
+  # false: provide your own PostgreSQL at seaweedfs-postgres-rw:5432
+  enabled: true
+  instances: 3
+  # "" means the operator's default image
+  imageName: ""
+  storage:
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+  operator:
+    namespace: cnpg-system
+    podLabels:
+      app.kubernetes.io/name: cloudnative-pg
