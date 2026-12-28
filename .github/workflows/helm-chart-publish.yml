@@ -81,3 +81,39 @@ jobs:
       contents: write
       actions: read
       packages: write
+
+
+  # Second target: the Forgejo Helm registry, without a stored secret. Off until the repository variable
+  # FORGEJO_OIDC_AUDIENCE is set. A separate job so only this one may request an identity token.
+  forgejo:
+    name: Publish ${{ matrix.chart.path }} to Forgejo
+    needs: [detect, publish]
+    if: ${{ !cancelled() && needs.detect.result == 'success' && needs.detect.outputs.charts != '[]' && vars.FORGEJO_OIDC_AUDIENCE != '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        chart: ${{ fromJSON(needs.detect.outputs.matrix) }}
+    permissions:
+      actions: read
+      id-token: write
+
+    steps:
+      - name: Download the released package
+        uses: actions/download-artifact@v8
+        with:
+          name: released-helm-chart-${{ matrix.chart.name }}-basic-1.36.4
+          path: dist/
+
+      - name: Find the package
+        id: package
+        run: |
+          packages=(dist/*.tgz)
+          echo "file=${packages[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to the Forgejo Helm registry
+        uses: ITlusions/ITL.Github/actions/publish-helm-chart@latest
+        with:
+          chart-package: ${{ steps.package.outputs.file }}
+          namespace: ITlusions
+          audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
