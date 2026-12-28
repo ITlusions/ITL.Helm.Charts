@@ -63,6 +63,33 @@ groups:
   - name: itl-storage-owner
   - name: itl-storage-read
   - name: itl-storage-readwrite
+  # SeaweedFS admin UI cohort. Membership is managed by hand in the admin console.
+  - name: seaweedfs
+    subGroups:
+      - name: admin
+        realmRoles:
+          - itl-seaweedfs-admin
+      - name: s3-admin
+        realmRoles:
+          - itl-seaweedfs-s3-admin
+      - name: s3-developer
+        realmRoles:
+          - itl-seaweedfs-s3-developer
+      - name: s3-viewer
+        realmRoles:
+          - itl-seaweedfs-s3-viewer
+  # Grafana cohorts. Membership is managed by hand in the admin console.
+  - name: grafana
+    subGroups:
+      - name: admin
+        realmRoles:
+          - itl-grafana-admin
+      - name: developer
+        realmRoles:
+          - itl-grafana-developer
+      - name: viewer
+        realmRoles:
+          - itl-grafana-viewer
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -180,7 +207,248 @@ identityProviderMappers:
 # Distinct from the browser-facing `svid-toggle-demo` client (owned by the demo
 # chart's own KeycloakOIDCClient CR, untouched here) - this is the backend/sidecar
 # client that actually performs the exchange on the demo's behalf.
+roles:
+  realm:
+    # Access to the SeaweedFS admin UI, checked by oauth2-proxy in the seaweedfs_roles claim.
+    - name: itl-seaweedfs-admin
+      description: SeaweedFS administrator
+      composite: true
+      composites:
+        client:
+          seaweedfs:
+            - admin
+    - name: itl-seaweedfs-s3-admin
+      description: SeaweedFS S3 admin
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - admin
+    - name: itl-seaweedfs-s3-developer
+      description: SeaweedFS S3 developer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - developer
+    - name: itl-seaweedfs-s3-viewer
+      description: SeaweedFS S3 viewer
+      composite: true
+      composites:
+        client:
+          seaweedfs-s3:
+            - viewer
+    # Gate for the Actions runner GitHub App setup page. Assign members by hand.
+    - name: itl-runner-admin
+      description: Access to the Actions runner setup page
+    # Platform realm roles for Argo CD. Each one holds the argocd client role as a composite,
+    # so a user with the realm role gets that client role in the argocd_roles claim.
+    - name: itl-argocd-admin
+      description: Argo CD administrator
+      composites:
+        client:
+          argocd:
+            - admin
+    - name: itl-argocd-developer
+      description: Argo CD developer
+      composites:
+        client:
+          argocd:
+            - developer
+    - name: itl-argocd-viewer
+      description: Argo CD read-only viewer
+      composites:
+        client:
+          argocd:
+            - viewer
+    - name: itl-grafana-admin
+      description: Grafana administrator
+      composites:
+        client:
+          grafana:
+            - admin
+    - name: itl-grafana-developer
+      description: Grafana editor
+      composites:
+        client:
+          grafana:
+            - developer
+    - name: itl-grafana-viewer
+      description: Grafana read-only viewer
+      composites:
+        client:
+          grafana:
+            - viewer
+  client:
+    seaweedfs:
+      - name: admin
+        description: SeaweedFS admin UI access
+    seaweedfs-s3:
+      - name: admin
+      - name: developer
+      - name: viewer
+    argocd:
+      - name: admin
+      - name: developer
+      - name: viewer
+    grafana:
+      - name: admin
+      - name: developer
+      - name: viewer
+
+clientScopes:
+  # Carries the user's seaweedfs client roles in the seaweedfs_roles claim. The seaweedfs client has
+  # full scope off and a client scope mapping (end of this file).
+  - name: seaweedfs-roles
+    description: SeaweedFS realm role in the seaweedfs_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: seaweedfs-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs
+          claim.name: seaweedfs_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+      - name: seaweedfs-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs
+          id.token.claim: "false"
+          access.token.claim: "true"
+  - name: seaweedfs-s3-roles
+    description: SeaweedFS S3 client roles in the seaweedfs_s3_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+    protocolMappers:
+      - name: seaweedfs-s3-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: seaweedfs-s3
+          claim.name: seaweedfs_s3_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+      - name: seaweedfs-s3-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: seaweedfs-s3
+          id.token.claim: "false"
+          access.token.claim: "true"
+  # Carries the grafana client roles in the grafana_roles claim.
+  - name: grafana-roles
+    description: Grafana client roles in the grafana_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: grafana-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          claim.name: grafana_roles
+          jsonType.label: String
+          multivalued: "true"
+          usermodel.clientRoleMapping.clientId: grafana
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+  # Carries the argocd client roles in the argocd_roles claim. The argocd clients are declared
+  # in this file, below. Turning off full scope on them is set in their own definitions.
+  - name: argocd-roles
+    description: Argo CD client roles in the argocd_roles claim
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: argocd-roles-client-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          claim.name: argocd_roles
+          jsonType.label: String
+          multivalued: "true"
+          usermodel.clientRoleMapping.clientId: argocd
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "false"
+      # Argo CD accepts only tokens whose audience includes its own client id (argocd).
+      # Per-action itlc tokens are issued to argocd-read/-write/-admin, so add argocd as audience.
+      - name: argocd-audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: argocd
+          id.token.claim: "false"
+          access.token.claim: "true"
+
 clients:
+  # oauth2-proxy in front of the SeaweedFS admin UI. No secret here: Keycloak generates it.
+  # Copy it by hand into the Secret that the SeaweedFS release reads. Do not add a ${...}
+  # placeholder: the config job does not enable variable substitution.
+  - clientId: seaweedfs
+    name: "SeaweedFS admin"
+    description: "SeaweedFS admin UI login through oauth2-proxy. Access needs client role admin (granted by realm role itl-seaweedfs-admin)."
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      resource-id: "a966b3d6-2d45-49f8-882b-5b98ea1fd1b1"
+    redirectUris:
+      - "https://s3-admin.itlusions.com/oauth2/callback"
+    webOrigins:
+      - "https://s3-admin.itlusions.com"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-roles
+
+  # No secret here: Keycloak generates it. Copy it into the grafana-oidc Secret of the logging release.
+  - clientId: grafana
+    name: "Grafana"
+    description: "Grafana login. Client roles feed the grafana_roles claim through the grafana-roles scope."
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "https://grafana.itlusions.com/login"
+    redirectUris:
+      - "https://grafana.itlusions.com/login/generic_oauth"
+    webOrigins:
+      - "https://grafana.itlusions.com"
+    defaultClientScopes:
+      - profile
+      - email
+      - grafana-roles
+
   - clientId: svid-toggle-demo-workload-exchange
     name: "SVID toggle demo - workload token exchange"
     description: "Exchanges a SPIRE JWT-SVID for a Keycloak access token (ITL.Identity.Spire Phase 2/3)"
@@ -204,3 +472,146 @@ clients:
       # The capability this client actually needs.
       jwt.authorization.grant.enabled: "true"
       jwt.authorization.grant.allowed.identity.providers: "spire-trust"
+  - clientId: argocd
+    name: "Argo CD web UI"
+    description: "Argo CD OIDC login. Client roles feed the argocd_roles claim through the argocd-roles scope."
+    enabled: true
+    protocol: openid-connect
+    # Confidential. The secret comes from the ARGOCD_CLIENT_SECRET environment variable, which
+    # the config job reads from the argocd-oidc-secret Secret that the Argo CD chart creates.
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: ${ARGOCD_CLIENT_SECRET}
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "https://argocd.itlusions.nl/auth/callback"
+    webOrigins:
+      - "https://argocd.itlusions.nl"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-cli
+    name: "Argo CD CLI"
+    description: "Public client for argocd login --sso. Uses the same argocd-roles scope as the web UI."
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8085/auth/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  # Per-action clients for itlc (ITL.ControlPlane.SDK registry: argocd.read/write/admin).
+  # Each is public (PKCE, no secret), listens on the itlc callback http://localhost:8765/callback,
+  # and is restricted by a scope mapping to one argocd client role, so its token carries only that role.
+  - clientId: argocd-read
+    name: "Argo CD read (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-write
+    name: "Argo CD write (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: argocd-admin
+    name: "Argo CD admin (itlc)"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    fullScopeAllowed: false
+    redirectUris:
+      - "http://localhost:8765/callback"
+      - "http://localhost:8766/callback"
+      - "http://localhost:8767/callback"
+      - "http://localhost:8768/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - argocd-roles
+
+  - clientId: seaweedfs-s3
+    name: "SeaweedFS S3 API"
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+    redirectUris:
+      - "http://127.0.0.1:8250/callback"
+    defaultClientScopes:
+      - profile
+      - email
+      - seaweedfs-s3-roles
+
+# Scope mappings: each per-action client may carry only its own argocd client role.
+clientScopeMappings:
+  seaweedfs-s3:
+    - client: seaweedfs-s3
+      roles:
+        - admin
+        - developer
+        - viewer
+  seaweedfs:
+    - client: seaweedfs
+      roles:
+        - admin
+  argocd:
+    - client: argocd-read
+      roles:
+        - viewer
+    - client: argocd-write
+      roles:
+        - developer
+    - client: argocd-admin
+      roles:
+        - admin

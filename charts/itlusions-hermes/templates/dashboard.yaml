@@ -1,0 +1,139 @@
+{{- if .Values.dashboard.enabled }}
+{{- if not .Values.persistence.enabled }}
+{{- fail "dashboard.enabled needs persistence.enabled: the dashboard reads the gateway's state volume" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}-dashboard
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "itlusions-hermes.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: dashboard
+  template:
+    metadata:
+      labels:
+        {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: dashboard
+    spec:
+      serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}{{ if .Values.serviceAccount.create }}-dashboard{{ end }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10000
+        runAsGroup: 10000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      # The state volume is ReadWriteOnce, so both pods must run on the same node.
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "itlusions-hermes.selectorLabels" . | nindent 18 }}
+                  app.kubernetes.io/component: gateway
+      initContainers:
+        - name: wait-for-state
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c", "until [ -f /opt/data/gateway_state.json ]; do sleep 2; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: dashboard
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Bypasses the image's s6 entrypoint on purpose: that would start a second
+          # gateway from the shared state.
+          command: ["/opt/hermes/.venv/bin/hermes", "dashboard", "--host", "0.0.0.0", "--port", "{{ .Values.dashboard.port }}", "--no-open", "--skip-build"]
+          env:
+            - name: HERMES_HOME
+              value: /opt/data
+            - name: HOME
+              value: /opt/data
+            {{- with include "itlusions-hermes.publicUrl" . }}
+            - name: HERMES_DASHBOARD_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.auth.oidc.issuer }}
+            - name: HERMES_DASHBOARD_OIDC_ISSUER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.auth.oidc.clientId }}
+            - name: HERMES_DASHBOARD_OIDC_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.auth.oidc.scopes }}
+            - name: HERMES_DASHBOARD_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+          {{- if or .Values.existingSecret .Values.auth.existingSecret }}
+          envFrom:
+            {{- with .Values.existingSecret }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+            {{- with .Values.auth.existingSecret }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.dashboard.port }}
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.dashboard.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "itlusions-hermes.pvcName" . }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

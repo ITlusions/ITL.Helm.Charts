@@ -1,0 +1,63 @@
+{{- with .Values.postgres }}
+{{- if .enabled }}
+# The name is fixed: the filer connects to seaweedfs-postgres-rw
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: seaweedfs-postgres
+  annotations:
+    # helm uninstall must not delete the filer metadata
+    helm.sh/resource-policy: keep
+spec:
+  instances: {{ .instances }}
+  {{- with .imageName }}
+  imageName: {{ . }}
+  {{- end }}
+  bootstrap:
+    initdb:
+      database: seaweedfs
+      # must equal the username in the Secret
+      owner: seaweedfs
+      secret:
+        name: seaweedfs-filer-db
+  postgresql:
+    # TLS certificates are issued by the operator; refuse plaintext clients
+    pg_hba:
+      - hostnossl all all all reject
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  storage:
+    size: {{ .storage.size }}
+    {{- with .storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources: {{- toYaml .resources | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seaweedfs-postgres
+spec:
+  podSelector:
+    matchLabels: {cnpg.io/cluster: seaweedfs-postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: filer}
+      ports: [{port: 5432, protocol: TCP}]
+    # replication, join and instance status between cluster pods
+    - from:
+        - podSelector:
+            matchLabels: {cnpg.io/cluster: seaweedfs-postgres}
+      ports: [{port: 5432, protocol: TCP}, {port: 8000, protocol: TCP}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .operator.namespace }}}
+          podSelector:
+            matchLabels: {{- toYaml .operator.podLabels | nindent 14 }}
+      ports: [{port: 5432, protocol: TCP}, {port: 8000, protocol: TCP}]
+{{- end }}
+{{- end }}

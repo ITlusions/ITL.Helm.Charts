@@ -1,6 +1,6 @@
 dependencies:
 - name: keycloak-operator
   repository: file://../itlusions-keycloak-operator
-  version: 0.1.0
-digest: sha256:8e5d6311d3494878269b4e48c97c1059b0ab980ad642f2a7b41169c1a3e9f88d
-generated: "2026-12-19T22:26:46.2541363+01:00"
+  version: 0.1.1
+digest: sha256:1d5b6c917f15e9c9e3f45b762ef25d4033db19b3c151237ee4a61614e6b165a7
+generated: "2026-12-28T23:11:32.048729266+01:00"

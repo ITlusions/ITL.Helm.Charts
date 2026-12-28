@@ -365,10 +365,24 @@ spec:
     spec:
       serviceAccountName: keycloak-operator
       terminationGracePeriodSeconds: 10
+      securityContext:
+        # The image runs as numeric user 1000, so runAsUser stays unset.
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: keycloak-operator
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: KUBERNETES_NAMESPACE
               valueFrom:
@@ -385,7 +399,7 @@ spec:
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKCONTROLLER_NAMESPACES
               value: {{ .Values.watchNamespaces | quote }}
             - name: QUARKUS_OPERATOR_SDK_CONTROLLERS_KEYCLOAKOIDCCLIENTCONTROLLER_NAMESPACES
-              value: {{ .Values.watchNamespaces | quote }}
+              value: {{ .Values.oidcClientWatchNamespaces | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -419,3 +433,6 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}

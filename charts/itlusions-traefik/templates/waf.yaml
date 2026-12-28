@@ -1,0 +1,195 @@
+{{- if .Values.waf.enabled }}
+{{- if not (dig "experimental" "plugins" "modsecurity" "" .Values.traefik) }}
+{{- fail "waf.enabled needs traefik.experimental.plugins.modsecurity, see examples/waf.yaml" }}
+{{- end }}
+{{- $name := include "itlusions-traefik.wafName" . }}
+{{- $before := dig "beforeCrs" "" (.Values.waf.ruleExclusions | default dict) }}
+{{- $after := dig "afterCrs" "" (.Values.waf.ruleExclusions | default dict) }}
+{{- $env := dict
+  "PORT" "8080"
+  "BACKEND" "http://127.0.0.1:8081"
+  "MODSEC_RULE_ENGINE" .Values.waf.ruleEngine
+  "ALLOWED_METHODS" .Values.waf.allowedMethods
+  "BLOCKING_PARANOIA" (.Values.waf.paranoia | int64 | toString)
+  "ANOMALY_INBOUND" (.Values.waf.anomalyInbound | int64 | toString)
+  "MODSEC_REQ_BODY_LIMIT" (.Values.waf.maxBodySize | int64 | toString)
+  "MODSEC_REQ_BODY_NOFILES_LIMIT" (.Values.waf.maxBodySize | int64 | toString)
+  "MODSEC_AUDIT_LOG_PARTS" .Values.waf.auditLogParts
+  "ACCESSLOG" "/dev/null"
+  "LOGLEVEL" "crit"
+}}
+{{- range .Values.waf.extraEnv }}
+{{- $_ := unset $env .name }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log stderr warn;
+    events {}
+    http {
+      access_log off;
+      client_body_temp_path /tmp/client;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen 127.0.0.1:8081;
+        client_max_body_size 0;
+        location / { return 200; }
+      }
+    }
+  {{- with $before }}
+  REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf: |
+    {{- . | nindent 4 }}
+  {{- end }}
+  {{- with $after }}
+  RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf: |
+    {{- . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.waf.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: waf
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: waf
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        # Mounted rule files are only read at startup.
+        checksum/rule-exclusions: {{ printf "%s\n%s" $before $after | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: modsecurity
+          image: "{{ .Values.waf.image.repository }}:{{ .Values.waf.image.tag }}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 101
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- range $key, $value := $env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- with .Values.waf.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            {{- toYaml .Values.waf.resources | nindent 12 }}
+          {{- if or $before $after }}
+          volumeMounts:
+            {{- if $before }}
+            - name: config
+              mountPath: /etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
+              subPath: REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
+              readOnly: true
+            {{- end }}
+            {{- if $after }}
+            - name: config
+              mountPath: /etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+              subPath: RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
+              readOnly: true
+            {{- end }}
+          {{- end }}
+        # Answers 200 to every request the WAF approves. Never point BACKEND at a real
+        # application: the plugin would then follow its redirects.
+        - name: backend
+          image: "{{ .Values.waf.image.repository }}:{{ .Values.waf.image.tag }}"
+          command: ["nginx", "-c", "/etc/waf-backend/nginx.conf", "-g", "daemon off;"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 101
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/waf-backend
+              readOnly: true
+            - name: backend-tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: backend-tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  selector:
+    app.kubernetes.io/name: waf
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- /* HTTPRoute and IngressRoute reference a Middleware in their own namespace. */}}
+{{- range $namespace := prepend (without (uniq (.Values.waf.middlewareNamespaces | default list)) .Release.Namespace) .Release.Namespace }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  plugin:
+    modsecurity:
+      modSecurityUrl: http://{{ $name }}.{{ $.Release.Namespace }}.svc:8080
+      strictWAF: true
+      maxBodySize: {{ $.Values.waf.maxBodySize | int64 }}
+      timeoutMillis: {{ $.Values.waf.timeoutMillis | int64 }}
+{{- end }}
+{{- end }}

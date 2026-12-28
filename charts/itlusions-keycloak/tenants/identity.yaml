@@ -7,7 +7,6 @@ keycloak:
   db:
     vendor: postgres
     # CNPG read-write service of the cluster this chart creates (<crName>-pg-cluster).
-    host: itl-keycloak-identity-pg-cluster-rw
     usernameSecret:
       name: keycloak-pg-owner
       key: username
@@ -36,9 +35,6 @@ ingress:
         - path: /
           pathType: ImplementationSpecific
 
-legacyPostgres:
-  enabled: false
-
 database:
   enabled: true
   instances: 1
@@ -47,8 +43,6 @@ database:
   storage:
     size: 2Gi
     storageClass: standard
-  legacyStorage:
-    size: 2Gi
   resources:
     requests:
       memory: 256Mi

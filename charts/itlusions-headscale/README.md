@@ -1,32 +1,27 @@
 # itlusions-headscale
 
-Headscale-besturingsserver voor het ITlusions-mesh-VPN, met Keycloak OIDC. De beheer-UI staat in [itlusions-headscale-ui](../itlusions-headscale-ui/README.md).
+Headscale control server for the ITL tailnet, with Keycloak OIDC login and an in-cluster subnet router. The admin UI is [itlusions-headscale-ui](../itlusions-headscale-ui/README.md).
 
-Volledige documentatie: [4.7 itlusions-headscale](../../docs/4-beheer-en-toegang/4.7-itlusions-headscale.md).
+Imported from [ITL.Headscale](https://github.com/ITlusions/ITL.Headscale), which has the background docs under `docs/`.
 
-## Installatie
+Operations, client setup and troubleshooting: [docs/index.md](docs/index.md).
 
-```powershell
-helm upgrade --install itlusions-headscale .\charts\itlusions-headscale --namespace itlusions-headscale --create-namespace
+## Install
+
+```bash
+helm upgrade --install headscale charts/itlusions-headscale --namespace itl-headscale
 ```
 
-## Vereiste secrets
+The release name and namespace above are the ones in use on the ITL Talos cluster.
 
-- `headscale-oidc-secret`: wordt door de chart gegenereerd (`secrets.manage: true`).
-- `subnet-router-authkey` (alleen met `subnetRouter.enabled: true`): zelf aanmaken met `headscale preauthkeys create`.
+## Required secrets
 
-## Belangrijkste waarden
+- `subnet-router-authkey` (key `authkey`): a Headscale reusable, non-ephemeral preauth key, created by hand; both gateways use it.
+- `headscale-oidc-secret` (key `client-secret`): the OIDC client secret. The chart references it and does not generate it.
 
-| Waarde | Doel |
-|---|---|
-| `serverUrl`, `route.hostname` | Publieke hostnaam van Headscale. |
-| `adminAllowedCIDRs` | Bron-CIDR's voor `/swagger`. Leeg blokkeert alles. |
-| `oidc.allowedGroups` | Groepen die mogen inloggen. |
-| `subnetRouter.enabled`, `advertiseRoutes` | Subnet router; standaard uit. |
+## Test
 
-## Testen
-
-```powershell
-helm lint .\charts\itlusions-headscale
-helm template itlusions-headscale .\charts\itlusions-headscale
+```bash
+helm lint charts/itlusions-headscale
+helm template headscale charts/itlusions-headscale
 ```
