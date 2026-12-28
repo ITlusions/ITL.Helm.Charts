@@ -50,10 +50,10 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
 {{- /* Two gateways advertise the same routes; Headscale makes one primary and moves the role to
        the other when it stops answering. */}}
-{{- $gateways := list (dict "name" "subnet-router" "hostname" .Values.subnetRouter.hostname "preferredNode" .Values.subnetRouter.preferredNode) }}
+{{- $gateways := list (dict "name" "subnet-router" "hostname" .Values.subnetRouter.hostname "replicas" 1 "preferredNode" .Values.subnetRouter.preferredNode) }}
 {{- with .Values.subnetRouter.secondary }}
 {{- if .enabled }}
-{{- $gateways = append $gateways (dict "name" "subnet-router-b" "hostname" .hostname "preferredNode" .preferredNode "stateSecret" .stateSecret "avoid" "subnet-router") }}
+{{- $gateways = append $gateways (dict "name" "subnet-router-b" "hostname" .hostname "replicas" .replicas "preferredNode" .preferredNode "stateSecret" .stateSecret "avoid" "subnet-router") }}
 {{- end }}
 {{- end }}
 {{- range $gw := $gateways }}
@@ -66,7 +66,7 @@ metadata:
   labels:
     app.kubernetes.io/name: {{ $gw.name }}
 spec:
-  replicas: 1
+  replicas: {{ $gw.replicas }}
   strategy:
     type: Recreate   # single tailnet identity - no rolling update
   selector:
