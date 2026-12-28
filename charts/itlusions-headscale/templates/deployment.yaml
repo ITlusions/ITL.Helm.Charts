@@ -23,6 +23,32 @@ spec:
         # about the pod template itself had changed.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      # Headscale cannot run more than one instance (SQLite), so availability means restarting it
+      # fast: leave a failed node after this many seconds instead of the default 300.
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: {{ .Values.failoverTolerationSeconds }}
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: {{ .Values.failoverTolerationSeconds }}
+      {{- if .Values.subnetRouter.enabled }}
+      # Keep away from the gateway nodes: gateway failover is decided by Headscale, so losing
+      # one node must not take out both Headscale and the primary gateway.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: ["subnet-router", "subnet-router-b"]
+      {{- end }}
       containers:
         - name: headscale
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -46,10 +72,17 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/lib/headscale
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /health
               port: http
+            periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /health

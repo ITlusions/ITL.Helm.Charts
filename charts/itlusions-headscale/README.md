@@ -4,7 +4,7 @@ Headscale control server for the ITL tailnet, with Keycloak OIDC login and an in
 
 Imported from [ITL.Headscale](https://github.com/ITlusions/ITL.Headscale), which has the background docs under `docs/`.
 
-Operations, client setup and troubleshooting: [docs/operations.md](docs/operations.md).
+Operations, client setup and troubleshooting: [docs/index.md](docs/index.md).
 
 ## Install
 
@@ -16,7 +16,7 @@ The release name and namespace above are the ones in use on the ITL Talos cluste
 
 ## Required secrets
 
-- `subnet-router-authkey` (key `authkey`): a Headscale preauth key, created by hand.
+- `subnet-router-authkey` (key `authkey`): a Headscale reusable, non-ephemeral preauth key, created by hand; both gateways use it.
 - `headscale-oidc-secret` (key `client-secret`): the OIDC client secret. The chart references it and does not generate it.
 
 ## Test
