@@ -6,5 +6,5 @@ ingress:
   clusterIssuer: letsencrypt-issuer
 networkPolicy:
   ingressNamespace: traefik
-  # add the namespace Loki runs in (see docs/03-loki)
-  s3ClientNamespaces: []
+  # namespaces that may reach S3 (see docs/03-loki)
+  s3ClientNamespaces: [logging]
