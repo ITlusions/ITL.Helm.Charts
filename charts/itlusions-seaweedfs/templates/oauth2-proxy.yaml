@@ -1,5 +1,16 @@
 {{- $o := .Values.oauth2Proxy }}
 {{- $name := printf "%s-oauth2-proxy" .Release.Name }}
+{{- $admin := printf "%s-admin:%v" (ternary .Release.Name (printf "%s-seaweedfs" .Release.Name) (contains "seaweedfs" .Release.Name)) (.Values.seaweedfs.admin.port | default 12535) }}
+{{- $conf := .Files.Get "files/username-proxy.conf" | replace "ADMIN_UPSTREAM" $admin }}
+# The open-source admin UI cannot read who signed in, so nginx puts the name oauth2-proxy forwards into the page.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-username
+data:
+  default.conf: |
+    {{- $conf | nindent 4 }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +22,8 @@ spec:
   template:
     metadata:
       labels: {app: {{ $name }}}
+      annotations:
+        checksum/username-conf: {{ $conf | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -45,7 +58,7 @@ spec:
             - --cookie-secure=true
             - --reverse-proxy=true
             - --http-address=0.0.0.0:4180
-            - --upstream=http://{{ ternary .Release.Name (printf "%s-seaweedfs" .Release.Name) (contains "seaweedfs" .Release.Name) }}-admin:{{ .Values.seaweedfs.admin.port | default 12535 }}
+            - --upstream=http://127.0.0.1:8081
           env:
             - name: OAUTH2_PROXY_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: {{ $o.existingSecret }}, key: client-secret}}
@@ -59,6 +72,24 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+        - name: username
+          image: {{ $o.usernameImage }}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 101
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: username-conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: username-conf
+          configMap: {name: {{ $name }}-username}
+        - {name: tmp, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
