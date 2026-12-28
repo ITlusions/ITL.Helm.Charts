@@ -17,7 +17,12 @@ spec:
       labels:
         app.kubernetes.io/name: headplane
       annotations:
-        # Zonder deze checksum start een ConfigMap-only wijziging geen rollout.
+        # Same bug hit in ITL.Headscale, confirmed live again here
+        # 2026-10-24: without this, a ConfigMap-only change never triggers a
+        # rollout - the pod kept serving the old internal hostname in its
+        # OIDC redirect_uri for 3 straight revisions after values.yaml moved
+        # to the public ingress, because nothing about the pod template
+        # itself had changed.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       containers:

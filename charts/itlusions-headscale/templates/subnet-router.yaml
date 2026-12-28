@@ -11,7 +11,12 @@ metadata:
   name: subnet-router
   namespace: {{ .Values.namespace.name }}
 rules:
-  # De tailscale-image slaat zijn state op in het Secret `tailscale` (TS_KUBE_SECRET).
+  # The official tailscale/tailscale image auto-detects it's running in
+  # Kubernetes and stores its own tailnet state in a Secret named "tailscale"
+  # in its own namespace by default (TS_KUBE_SECRET) - confirmed live
+  # 2026-10-24: without this, the pod crash-loops with "missing get/update
+  # permission on secret 'tailscale'". This replaces a PVC-based approach
+  # for state - simpler, and it's what this image is actually designed to do.
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames: ["tailscale"]
@@ -19,6 +24,9 @@ rules:
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create"]
+  # Lets it write startup/debug Events against its own pod - optional per
+  # its own log message, but cheap to grant and genuinely useful for
+  # debugging a headless gateway with no other visibility.
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["get", "create", "patch"]
@@ -47,7 +55,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate   # een tailnet-identiteit: geen rolling update
+    type: Recreate   # single tailnet identity - no rolling update
   selector:
     matchLabels:
       app.kubernetes.io/name: subnet-router
@@ -56,9 +64,29 @@ spec:
       labels:
         app.kubernetes.io/name: subnet-router
     spec:
-      # Verwijdert één NAT-laag voor NAT-traversal van WireGuard.
+      # Removes one NAT layer (pod network -> node) for WireGuard's NAT
+      # traversal/hole-punching - added 2026-10-24 after confirming the
+      # phone's connection was relayed via DERP (ams) instead of direct.
+      # Not guaranteed to fix it alone - the phone's own cellular
+      # carrier-grade NAT is the other half of this and isn't something
+      # the cluster side can control.
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      {{- if .Values.subnetRouter.preferredNode }}
+      # A preference, not a hard pin: the pod stays on the same node in normal operation, but can
+      # still be scheduled elsewhere if that node is down (single replica, so a hard nodeSelector
+      # would leave the tunnel down until the node returns).
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - {{ .Values.subnetRouter.preferredNode | quote }}
+      {{- end }}
       serviceAccountName: subnet-router
       containers:
         - name: tailscale
@@ -82,10 +110,19 @@ spec:
               value: {{ join "," .Values.subnetRouter.advertiseRoutes | quote }}
             - name: TS_USERSPACE
               value: "false"
+            # Confirmed live 2026-10-24: without this, the bundled
+            # iptables-legacy binary fails against Talos's kernel ("can't
+            # initialize iptables table 'filter': Table does not exist") -
+            # Talos is nftables-only. Forced explicitly rather than
+            # TS_DEBUG_FIREWALL_MODE=auto, since auto's heuristic may still
+            # pick iptables just because the binary is present, regardless
+            # of whether the kernel actually supports it.
             - name: TS_DEBUG_FIREWALL_MODE
-              value: {{ .Values.subnetRouter.firewallMode | quote }}
+              value: "nftables"
             - name: TS_HOSTNAME
               value: {{ .Values.subnetRouter.hostname | quote }}
+            # Lets the image write startup Events against its own pod, per
+            # its own suggestion - needs the Role above too.
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -101,7 +138,12 @@ spec:
             {{- toYaml (.Values.subnetRouter.resources | default dict) | nindent 12 }}
       volumes:
         - name: tun
-          # Niet geverifieerd op DOKS: controleer of /dev/net/tun op de nodes bestaat.
+          # NOT VERIFIED against Talos specifically: assumes /dev/net/tun
+          # exists as a standard character device on every node (true for
+          # almost any Linux kernel with the TUN/TAP driver, which is
+          # nearly always built-in/loaded) - but Talos's minimal, hardened
+          # design hasn't been confirmed to expose it. If this pod fails to
+          # start citing /dev/net/tun, that's the first thing to check.
           hostPath:
             path: /dev/net/tun
             type: CharDevice

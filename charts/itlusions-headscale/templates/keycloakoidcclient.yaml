@@ -4,14 +4,14 @@ kind: KeycloakOIDCClient
 metadata:
   name: {{ .Values.keycloak.clientId }}
   namespace: {{ .Values.keycloak.namespace }}
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  labels:
+    app.kubernetes.io/name: headscale
 spec:
   keycloakCRName: {{ .Values.keycloak.keycloakCRName }}
   realm: {{ .Values.keycloak.realm }}
   client:
     displayName: {{ .Values.keycloak.displayName | quote }}
-    description: "Headscale mesh VPN - device- en gebruikerslogin voor `tailscale up`"
+    description: "Headscale mesh VPN - device/user login for `tailscale up`"
     enabled: true
     loginFlows: ["STANDARD"]
     redirectUris:

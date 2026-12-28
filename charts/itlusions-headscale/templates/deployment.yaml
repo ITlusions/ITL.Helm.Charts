@@ -8,7 +8,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate   # SQLite op een RWO-volume: geen rolling update
+    type: Recreate   # SQLite on a single RWO volume - no rolling update
   selector:
     matchLabels:
       app.kubernetes.io/name: headscale
@@ -17,7 +17,10 @@ spec:
       labels:
         app.kubernetes.io/name: headscale
       annotations:
-        # Zonder deze checksum start een ConfigMap-only wijziging geen rollout.
+        # Without this, a ConfigMap-only change never triggers a rollout -
+        # confirmed live 2026-10-24: fixing config.yaml twice in a row left
+        # the original crash-looping pod running both times, since nothing
+        # about the pod template itself had changed.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       containers:

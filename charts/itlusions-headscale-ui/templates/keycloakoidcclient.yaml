@@ -4,14 +4,14 @@ kind: KeycloakOIDCClient
 metadata:
   name: {{ .Values.keycloak.clientId }}
   namespace: {{ .Values.keycloak.namespace }}
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  labels:
+    app.kubernetes.io/name: headplane
 spec:
   keycloakCRName: {{ .Values.keycloak.keycloakCRName }}
   realm: {{ .Values.keycloak.realm }}
   client:
     displayName: {{ .Values.keycloak.displayName | quote }}
-    description: "Headplane-beheerlogin, los van de device-auth-client van itlusions-headscale"
+    description: "Headplane admin UI login - separate from ITL.Headscale's own device-auth client"
     enabled: true
     loginFlows: ["STANDARD"]
     redirectUris:
