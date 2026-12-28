@@ -3,7 +3,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+  name: {{ include "itlusions-keycloak.crName" . }}-pg-dump-script
   namespace: {{ .Release.Namespace }}
 data:
   pg_dump_backup.py: |
