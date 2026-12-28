@@ -17,8 +17,10 @@ spec:
       - 10.99.99.0/24
       - 10.99.100.0/24
       - 192.168.1.0/24
-      # VPN clients arrive as the Cilium address of the gateway node (itl-w01); changes if the gateway moves.
+      # VPN clients arrive as the Cilium address of the gateway node (itl-w01 or itl-w03); changes
+      # if a gateway runs on another node.
       - 10.244.1.165/32
+      - 10.244.2.135/32
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

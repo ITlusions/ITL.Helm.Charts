@@ -108,6 +108,9 @@ keycloak:
 
 resources: {}
 
+# How long the Headscale pod stays bound to a not-ready or unreachable node before eviction.
+failoverTolerationSeconds: 30
+
 # In-cluster Tailscale client acting as a subnet router - lets remote
 # tailnet clients ("on the road") reach cluster-internal resources and the
 # physical LAN, not just the Headscale server itself. Added 2026-10-24,
@@ -129,6 +132,14 @@ subnetRouter:
   # pod left. Not proven to be the cause: with the pod back on itl-w01 the same test passes.
   # Empty = let the scheduler choose.
   preferredNode: itl-w01
+  # Second gateway with the same routes, for failover. It is never scheduled on the node of the
+  # first one. Its routes need approval in Headscale once. VPN traffic from it reaches Traefik
+  # as that node's Cilium address: keep the UI chart's allowlist in step.
+  secondary:
+    enabled: true
+    hostname: "itl-cluster-gateway-2"
+    preferredNode: itl-w03
+    stateSecret: tailscale-b
   # Secret must contain a Headscale preauth key (headscale preauthkeys
   # create --user <id> --reusable --expiration <duration>) - this is a
   # headless pod, can't do an interactive OIDC browser login like a real

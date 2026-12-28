@@ -16,7 +16,7 @@ The release name and namespace above are the ones in use on the ITL Talos cluste
 
 ## Required secrets
 
-- `subnet-router-authkey` (key `authkey`): a Headscale preauth key, created by hand.
+- `subnet-router-authkey` (key `authkey`): a Headscale reusable, non-ephemeral preauth key, created by hand; both gateways use it.
 - `headscale-oidc-secret` (key `client-secret`): the OIDC client secret. The chart references it and does not generate it.
 
 ## Test

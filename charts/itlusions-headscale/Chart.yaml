@@ -9,5 +9,5 @@ description: >-
   that chart used static peer configs with no connection-time auth;
   Headscale gates every device join behind a real Keycloak login.
 type: application
-version: 0.2.1
+version: 0.3.0
 appVersion: "0.29.9"
