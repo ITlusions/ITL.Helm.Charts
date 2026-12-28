@@ -3,7 +3,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-restore
+  name: {{ include "itlusions-keycloak.crName" . }}-pg-restore
   namespace: {{ .Release.Namespace }}
   annotations:
     "helm.sh/hook": post-install
@@ -34,7 +34,7 @@ spec:
               echo "Restore finished."
           env:
             - name: PGHOST
-              value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+              value: {{ printf "%s-pg-cluster-rw" (include "itlusions-keycloak.crName" .) | quote }}
             - name: PGDATABASE
               value: {{ .Values.database.name | default "keycloak" | quote }}
             - name: PGUSER
