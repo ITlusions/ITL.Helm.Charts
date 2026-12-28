@@ -60,6 +60,10 @@ data:
       magic_dns: true
       base_domain: ts.itlusions.com
       override_local_dns: false
+      {{- with .Values.dnsExtraRecords }}
+      extra_records:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 
     # Also required explicitly, also missing until confirmed live 2026-10-24
     # ("no IPv4 or IPv6 prefix configured") - this is what internalSubnet in

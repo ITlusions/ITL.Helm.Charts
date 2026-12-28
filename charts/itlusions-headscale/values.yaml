@@ -27,6 +27,12 @@ serverUrl: "https://headscale.itlusions.com"
 # in this file ever actually defined it, so it silently rendered empty.
 internalSubnet: "100.64.0.0/10"
 
+# Names answered with an internal address, so VPN clients reach them through the tunnel.
+dnsExtraRecords:
+  - name: headplane.itlusions.com
+    type: A
+    value: 10.99.99.27
+
 service:
   port: 8080
   metricsPort: 9090
