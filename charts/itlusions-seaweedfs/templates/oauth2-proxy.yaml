@@ -39,6 +39,9 @@ spec:
             - --scope=openid profile email
             - --email-domain=*
             - --code-challenge-method=S256
+            # Single sign-on: go straight to Keycloak, and end its session on sign out.
+            - --skip-provider-button=true
+            - --backend-logout-url={{ $o.issuerUrl }}/protocol/openid-connect/logout?id_token_hint={id_token}
             - --cookie-secure=true
             - --reverse-proxy=true
             - --http-address=0.0.0.0:4180
@@ -80,4 +83,31 @@ spec:
         paths:
           - path: /
             pathType: Prefix
+            backend: {service: {name: {{ $name }}, port: {name: http}}}
+---
+# The admin UI's Logout only clears its own session, so send it to the proxy's sign out.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-logout
+spec:
+  redirectRegex:
+    regex: ^https?://([^/]+)/logout.*$
+    replacement: https://${1}/oauth2/sign_out?rd=%2F
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-logout
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ $name }}-logout@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{hosts: [{{ $o.host }}], secretName: {{ .Values.ingress.tlsSecretName }}}]
+  rules:
+    - host: {{ $o.host }}
+      http:
+        paths:
+          - path: /logout
+            pathType: Exact
             backend: {service: {name: {{ $name }}, port: {name: http}}}
