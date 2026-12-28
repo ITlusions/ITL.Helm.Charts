@@ -216,6 +216,11 @@ spec:
             # keycloak-config-cli would otherwise delete github and azure (managed outside this chart).
             - name: IMPORT_MANAGED_IDENTITY_PROVIDERS
               value: "no-delete"
+            # Never delete clients or client scopes that other charts or people manage.
+            - name: IMPORT_MANAGED_CLIENT
+              value: "no-delete"
+            - name: IMPORT_MANAGED_CLIENT_SCOPE
+              value: "no-delete"
           volumeMounts:
             - name: realm-config
               mountPath: /config
