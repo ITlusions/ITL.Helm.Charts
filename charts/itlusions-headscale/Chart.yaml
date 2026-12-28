@@ -1,5 +1,5 @@
 apiVersion: v2
-name: itl-headscale
+name: itlusions-headscale
 description: >-
   Self-hosted Headscale control server for the ITL Talos cluster - a
   Tailscale-compatible mesh VPN coordination server (open-source
@@ -9,5 +9,5 @@ description: >-
   that chart used static peer configs with no connection-time auth;
   Headscale gates every device join behind a real Keycloak login.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "0.29.5"

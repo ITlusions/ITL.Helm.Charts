@@ -1,5 +1,5 @@
 apiVersion: v2
-name: itl-headscale-ui
+name: itlusions-headscale-ui
 description: >-
   Headplane - the admin web UI for ITL.Headscale. Separate chart/repo/release
   from the Headscale server itself, same split as other pairs in this org
@@ -7,5 +7,5 @@ description: >-
   redeployed, scaled, or torn down independently of the control server it
   manages.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "0.8.2"
