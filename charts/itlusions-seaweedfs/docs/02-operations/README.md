@@ -1,5 +1,11 @@
 # Operations
 
+## Sign in and sign out
+
+Keycloak login is handled by oauth2-proxy (Traefik is required for the logout redirect). Logout ends the proxy and
+Keycloak sessions. The open-source admin UI cannot read the identity, so an nginx sidecar writes the Keycloak
+username into the page. This is a label only; check it after upgrading SeaweedFS, since it matches the page HTML.
+
 `kubectl port-forward` and `kubectl exec` bypass NetworkPolicy and SSO. Limit them with RBAC.
 
 ```bash
