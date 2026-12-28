@@ -4,6 +4,13 @@
 # Required Secrets in the release namespace:
 #   grafana-admin  keys admin-user, admin-password (local break-glass account)
 #   grafana-oidc   key clientSecret (from the Keycloak client "grafana")
+#   loki-object-storage  S3_* keys, see charts/itlusions-seaweedfs/docs/03-loki
+loki:
+  loki:
+    storage:
+      s3:
+        # SeaweedFS does not serve virtual-hosted bucket names.
+        s3ForcePathStyle: true
 grafana:
   admin:
     existingSecret: grafana-admin
