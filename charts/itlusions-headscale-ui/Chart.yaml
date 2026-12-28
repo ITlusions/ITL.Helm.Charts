@@ -7,5 +7,5 @@ description: >-
   redeployed, scaled, or torn down independently of the control server it
   manages.
 type: application
-version: 0.2.0
-appVersion: "0.8.2"
+version: 0.2.1
+appVersion: "0.8.4"

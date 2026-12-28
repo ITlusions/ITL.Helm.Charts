@@ -4,7 +4,7 @@ namespace:
 
 image:
   repository: headscale/headscale
-  tag: "v0.29.5"   # current as of 2026-10-23 per github.com/juanfont/headscale/releases - re-check before deploying if this sits unreleased for a while
+  tag: "v0.29.9"
 
 # Public hostname remote devices (and the OIDC login flow) connect to.
 # Fronted by the PUBLIC Traefik instance (see ITL.K8s/docs/1-cluster/1.4-ingress.md) -
@@ -26,6 +26,12 @@ serverUrl: "https://headscale.itlusions.com"
 # templates/configmap.yaml referencing .Values.internalSubnet, but nothing
 # in this file ever actually defined it, so it silently rendered empty.
 internalSubnet: "100.64.0.0/10"
+
+# Names answered with an internal address, so VPN clients reach them through the tunnel.
+dnsExtraRecords:
+  - name: headplane.itlusions.com
+    type: A
+    value: 10.99.99.27
 
 service:
   port: 8080
@@ -113,7 +119,7 @@ subnetRouter:
   enabled: true
   image:
     repository: tailscale/tailscale
-    tag: "v1.104.2"   # current stable as of 2026-10-24 per hub.docker.com/r/tailscale/tailscale/tags - re-check before deploying if this sits unreleased for a while
+    tag: "v1.106.6"
   hostname: "itl-cluster-gateway"
   # The pod runs with hostNetwork (NAT traversal, see templates/subnet-router.yaml), so tailscaled
   # creates tailscale0 (MTU 1280) in the NODE's network namespace. It is kept on one node by

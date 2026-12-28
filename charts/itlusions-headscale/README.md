@@ -4,6 +4,8 @@ Headscale control server for the ITL tailnet, with Keycloak OIDC login and an in
 
 Imported from [ITL.Headscale](https://github.com/ITlusions/ITL.Headscale), which has the background docs under `docs/`.
 
+Operations, client setup and troubleshooting: [docs/operations.md](docs/operations.md).
+
 ## Install
 
 ```bash
