@@ -1,0 +1,161 @@
+# Pod logs: Alloy (collect) -> Loki (store) -> Grafana (query).
+
+loki:
+  enabled: true
+  deploymentMode: Monolithic
+  loki:
+    # Single tenant, reachable inside the cluster only.
+    auth_enabled: false
+    commonConfig:
+      replication_factor: 1
+    storage:
+      type: filesystem
+    schemaConfig:
+      configs:
+        - from: "2024-04-01"
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index:
+            prefix: index_
+            period: 24h
+    limits_config:
+      # How long logs are kept.
+      retention_period: 336h
+    compactor:
+      retention_enabled: true
+      delete_request_store: filesystem
+  singleBinary:
+    replicas: 1
+    persistence:
+      enabled: true
+      size: 20Gi
+      # Empty uses the cluster default StorageClass.
+      storageClass: null
+  # The simple scalable targets are not used in monolithic mode.
+  write:
+    replicas: 0
+  read:
+    replicas: 0
+  backend:
+    replicas: 0
+  gateway:
+    enabled: false
+  lokiCanary:
+    enabled: false
+  test:
+    enabled: false
+  resultsCache:
+    enabled: false
+  chunksCache:
+    enabled: false
+
+alloy:
+  enabled: true
+  crds:
+    create: false
+  global:
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+  controller:
+    type: daemonset
+    volumes:
+      extra:
+        - name: tmp
+          emptyDir: {}
+  rbac:
+    # Only what pod discovery and log tailing need. The upstream default also reads Secrets.
+    rules:
+      - apiGroups: [""]
+        resources: ["pods", "pods/log", "namespaces"]
+        verbs: ["get", "list", "watch"]
+    # The upstream template cannot render an empty list here.
+    clusterRules:
+      - apiGroups: [""]
+        resources: ["nodes"]
+        verbs: ["get", "list", "watch"]
+  alloy:
+    mounts:
+      extra:
+        - name: tmp
+          mountPath: /tmp
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 473
+      runAsGroup: 473
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+    configMap:
+      # Logs are read through the Kubernetes API, so no hostPath or root access is needed.
+      # Each pod only tails the pods on its own node.
+      content: |-
+        discovery.kubernetes "pods" {
+          role = "pod"
+          selectors {
+            role  = "pod"
+            field = "spec.nodeName=" + sys.env("HOSTNAME")
+          }
+        }
+
+        discovery.relabel "pods" {
+          targets = discovery.kubernetes.pods.targets
+          rule {
+            source_labels = ["__meta_kubernetes_namespace"]
+            target_label  = "namespace"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_name"]
+            target_label  = "pod"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_container_name"]
+            target_label  = "container"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+            target_label  = "app"
+          }
+        }
+
+        loki.source.kubernetes "pods" {
+          targets    = discovery.relabel.pods.output
+          forward_to = [loki.write.default.receiver]
+        }
+
+        loki.write "default" {
+          endpoint {
+            url = "{{ include "itlusions-logging.lokiUrl" . }}/loki/api/v1/push"
+          }
+        }
+
+grafana:
+  enabled: true
+  # The volume is made writable through fsGroup, so no root init container is needed.
+  initChownData:
+    enabled: false
+  persistence:
+    enabled: true
+    size: 5Gi
+  # A ReadWriteOnce volume cannot be shared during a rolling update.
+  deploymentStrategy:
+    type: Recreate
+  # Set existingSecret when deploying with GitOps; otherwise the chart generates a password.
+  admin:
+    existingSecret: ""
+  testFramework:
+    enabled: false
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          type: loki
+          access: proxy
+          url: '{{ include "itlusions-logging.lokiUrl" . }}'
+          isDefault: true
