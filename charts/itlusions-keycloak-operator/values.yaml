@@ -16,7 +16,7 @@ image:
   digest: "sha256:911d7a9f5616f9a5556fe61eb43e99f7de67159eafae849830827b73882f7906"
 
 # Keycloak server image the operator deploys by default. Digest-pinned.
-keycloakImage: "quay.io/keycloak/keycloak@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504"
+keycloakImage: "quay.io/keycloak/keycloak@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165"
 
 resources:
   requests:
