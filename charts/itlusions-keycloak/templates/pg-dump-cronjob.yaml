@@ -3,7 +3,7 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump
+  name: {{ include "itlusions-keycloak.crName" . }}-pg-dump
   namespace: {{ .Release.Namespace }}
 spec:
   schedule: {{ .Values.database.dumpBackup.schedule | default "0 2 * * *" | quote }}
@@ -49,7 +49,7 @@ spec:
                 - name: REMOTE_PATH
                   value: {{ .Values.database.dumpBackup.remote.path | default "" | quote }}
                 - name: PGHOST
-                  value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+                  value: {{ printf "%s-pg-cluster-rw" (include "itlusions-keycloak.crName" .) | quote }}
                 - name: PGPORT
                   value: "5432"
                 - name: PGDATABASE
@@ -78,7 +78,7 @@ spec:
                 claimName: {{ .Values.database.dumpBackup.pvcName | quote }}
             - name: scripts
               configMap:
-                name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+                name: {{ include "itlusions-keycloak.crName" . }}-pg-dump-script
             {{- if .Values.database.dumpBackup.remote.enabled }}
             - name: ssh
               secret:
@@ -97,7 +97,7 @@ spec:
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-hourly
+  name: {{ include "itlusions-keycloak.crName" . }}-pg-dump-hourly
   namespace: {{ .Release.Namespace }}
 spec:
   schedule: {{ .Values.database.dumpBackup.hourly.schedule | default "0 * * * *" | quote }}
@@ -133,7 +133,7 @@ spec:
                 - name: REMOTE_ENABLED
                   value: "false"
                 - name: PGHOST
-                  value: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) | quote }}
+                  value: {{ printf "%s-pg-cluster-rw" (include "itlusions-keycloak.crName" .) | quote }}
                 - name: PGPORT
                   value: "5432"
                 - name: PGDATABASE
@@ -157,5 +157,5 @@ spec:
                 claimName: {{ .Values.database.dumpBackup.pvcName | quote }}
             - name: scripts
               configMap:
-                name: {{ include "itl.keycloak.tenants.crName" . }}-pg-dump-script
+                name: {{ include "itlusions-keycloak.crName" . }}-pg-dump-script
 {{- end }}

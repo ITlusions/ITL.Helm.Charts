@@ -1,0 +1,174 @@
+{
+  "sts": {
+    "tokenDuration": "1h",
+    "maxSessionLength": "8h",
+    "issuer": "seaweedfs-sts",
+    "signingKey": "REPLACE_openssl_rand_base64_32"
+  },
+  "providers": [
+    {
+      "name": "keycloak",
+      "type": "oidc",
+      "enabled": true,
+      "config": {
+        "issuer": "https://sts.itlusions.com/realms/itlusions",
+        "clientId": "seaweedfs-s3",
+        "jwksUri": "https://sts.itlusions.com/realms/itlusions/protocol/openid-connect/certs",
+        "roleMapping": {
+          "rules": [
+            {
+              "claim": "seaweedfs_s3_roles",
+              "value": "admin",
+              "role": "arn:aws:iam::role/seaweedfs-s3-admin"
+            },
+            {
+              "claim": "seaweedfs_s3_roles",
+              "value": "developer",
+              "role": "arn:aws:iam::role/seaweedfs-s3-developer"
+            },
+            {
+              "claim": "seaweedfs_s3_roles",
+              "value": "viewer",
+              "role": "arn:aws:iam::role/seaweedfs-s3-viewer"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "policy": {
+    "defaultEffect": "Deny",
+    "storeType": "memory"
+  },
+  "policies": [
+    {
+      "name": "s3-admin",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": [
+              "s3:*"
+            ],
+            "Resource": [
+              "arn:aws:s3:::*",
+              "arn:aws:s3:::*/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "s3-developer",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": [
+              "s3:GetObject",
+              "s3:ListBucket",
+              "s3:ListAllMyBuckets",
+              "s3:GetBucketLocation",
+              "s3:PutObject",
+              "s3:DeleteObject",
+              "s3:AbortMultipartUpload",
+              "s3:ListMultipartUploadParts"
+            ],
+            "Resource": [
+              "arn:aws:s3:::*",
+              "arn:aws:s3:::*/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "s3-viewer",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": [
+              "s3:GetObject",
+              "s3:ListBucket",
+              "s3:ListAllMyBuckets",
+              "s3:GetBucketLocation"
+            ],
+            "Resource": [
+              "arn:aws:s3:::*",
+              "arn:aws:s3:::*/*"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "roles": [
+    {
+      "roleName": "seaweedfs-s3-admin",
+      "roleArn": "arn:aws:iam::role/seaweedfs-s3-admin",
+      "attachedPolicies": [
+        "s3-admin"
+      ],
+      "trustPolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "keycloak"
+            },
+            "Action": [
+              "sts:AssumeRoleWithWebIdentity"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "roleName": "seaweedfs-s3-developer",
+      "roleArn": "arn:aws:iam::role/seaweedfs-s3-developer",
+      "attachedPolicies": [
+        "s3-developer"
+      ],
+      "trustPolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "keycloak"
+            },
+            "Action": [
+              "sts:AssumeRoleWithWebIdentity"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "roleName": "seaweedfs-s3-viewer",
+      "roleArn": "arn:aws:iam::role/seaweedfs-s3-viewer",
+      "attachedPolicies": [
+        "s3-viewer"
+      ],
+      "trustPolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "Federated": "keycloak"
+            },
+            "Action": [
+              "sts:AssumeRoleWithWebIdentity"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

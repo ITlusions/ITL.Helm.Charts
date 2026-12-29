@@ -1,0 +1,19 @@
+# Opt-in: S3 access with Keycloak tokens (STS). Add with -f after the other values files.
+# Needs the Secret seaweedfs-s3-iam (key iam.json) first, see examples/iam.sample.json.
+# Static keys from seaweedfs-s3-config keep working.
+seaweedfs:
+  s3:
+    extraArgs:
+      - -iam.config=/etc/seaweedfs-iam/iam.json
+    extraVolumes: |
+      - name: tmp
+        emptyDir: {}
+      - name: iam
+        secret:
+          secretName: seaweedfs-s3-iam
+    extraVolumeMounts: |
+      - name: tmp
+        mountPath: /tmp
+      - name: iam
+        mountPath: /etc/seaweedfs-iam
+        readOnly: true

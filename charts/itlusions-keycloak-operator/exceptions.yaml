@@ -1,0 +1,19 @@
+# Accepted trivy findings. Trivy matches on ID, so each entry applies to this whole chart render.
+trivy:
+  misconfigurations:
+    - id: KSV-0041
+      statement: >-
+        ClusterRoles keycloakcontroller-cluster-role and keycloakrealmimportcontroller-cluster-role manage Secrets, which the
+        operator's Keycloak and realm import controllers create and read. Both are bound by RoleBinding,
+        so only in the operator namespace (value "namespace").
+      owner: Platform team
+      expires: "2027-03-28"
+      request: "PR #80"
+    - id: KSV-0056
+      statement: >-
+        ClusterRole keycloakcontroller-cluster-role manages Services, Ingresses and NetworkPolicies, which the
+        operator creates for a Keycloak instance. It is bound by RoleBinding, so only in the operator
+        namespace (value "namespace").
+      owner: Platform team
+      expires: "2027-03-28"
+      request: "PR #80"

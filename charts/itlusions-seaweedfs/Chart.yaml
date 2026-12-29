@@ -1,0 +1,10 @@
+apiVersion: v2
+name: itlusions-seaweedfs
+description: SeaweedFS S3 storage with an SSO-protected admin UI
+type: application
+version: 0.1.0
+appVersion: "4.59"
+dependencies:
+  - name: seaweedfs
+    version: 4.59.0
+    repository: https://seaweedfs.github.io/seaweedfs/helm

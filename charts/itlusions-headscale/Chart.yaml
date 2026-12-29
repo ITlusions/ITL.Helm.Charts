@@ -1,12 +1,13 @@
 apiVersion: v2
 name: itlusions-headscale
-
-icon: https://itlusions.com/assets/img/icon-512.png
 description: >-
-  Headscale-besturingsserver voor het ITlusions-netwerk: een Tailscale-compatibele
-  mesh-VPN-coordinatieserver (open-source, niet Tailscale Inc.). Device- en
-  gebruikersinlog verloopt via Keycloak OIDC. Hoort bij itlusions-headscale-ui voor
-  de beheer-UI.
+  Self-hosted Headscale control server for the ITL Talos cluster - a
+  Tailscale-compatible mesh VPN coordination server (open-source
+  reimplementation, not Tailscale Inc.'s own SaaS), with Keycloak OIDC for
+  device/user authentication. Pairs with ITL.Headscale.UI (Headplane) for
+  the admin web UI. Replaces the earlier ITL.Wireguard gateway design -
+  that chart used static peer configs with no connection-time auth;
+  Headscale gates every device join behind a real Keycloak login.
 type: application
-version: 0.1.0
-appVersion: "0.29.5"
+version: 0.3.0
+appVersion: "0.29.9"
