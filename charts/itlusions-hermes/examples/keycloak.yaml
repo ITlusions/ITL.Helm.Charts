@@ -23,3 +23,5 @@ networkPolicy:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: "<ingress-namespace>"
+persistence:
+  storageClass: ""

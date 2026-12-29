@@ -43,6 +43,9 @@ spiffe:
   trustDomain: ""
   # className of the SPIRE controller manager that handles the ClusterSPIFFEID. Required when enabled.
   className: ""
+  # Register the identity with a ClusterSPIFFEID. Turn off when it is registered another way, and
+  # in CI, whose schema check does not know this resource type.
+  createClusterSPIFFEID: true
   # Audience of the token: the one service that accepts it, e.g. your Keycloak realm URL.
   # Required when enabled.
   audience: ""
@@ -56,6 +59,28 @@ spiffe:
       memory: 16Mi
     limits:
       memory: 64Mi
+
+# Call Claude without an API key: a proxy sidecar in the gateway pod exchanges the SPIFFE token
+# for a short-lived Anthropic token (Workload Identity Federation). Needs spiffe.enabled and
+# spiffe.audience=https://api.anthropic.com. The dashboard pod has no identity and cannot use it.
+# The IDs come from the Claude Console; they are identifiers, not secrets.
+# A federation rule matches one identity (trust domain, namespace and ServiceAccount). See
+# examples/anthropic-federation.yaml.
+anthropicFederation:
+  enabled: false
+  federationRuleId: ""
+  organizationId: ""
+  serviceAccountId: ""
+  workspaceId: ""    # needed when the rule covers several workspaces
+  model: claude-sonnet-5-6
+  # Loopback port of the proxy inside the pod.
+  port: 8787
+  resources:
+    requests:
+      cpu: 10m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
 
 # Secret with environment variables for both pods (model and platform API keys).
 existingSecret: ""
@@ -72,8 +97,9 @@ networkPolicy:
 
 persistence:
   enabled: true
-  # Empty = the cluster default StorageClass.
-  storageClass: ""
+  # Empty = the cluster default StorageClass. ha-gen-lh keeps the volume when the claim is
+  # deleted, so the agent's memory survives an uninstall (a reinstall starts a new volume).
+  storageClass: "ha-gen-lh"
   accessMode: ReadWriteOnce
   size: 5Gi
   # Use an existing claim instead of creating one.

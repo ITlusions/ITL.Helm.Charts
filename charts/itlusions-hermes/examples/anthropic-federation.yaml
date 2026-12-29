@@ -1,0 +1,12 @@
+# Gateway calling Claude with its SPIFFE identity, without an API key.
+spiffe:
+  enabled: true
+  trustDomain: "<trust-domain>"
+  className: "<spire-controller-manager-class>"
+  audience: "https://api.anthropic.com"
+anthropicFederation:
+  enabled: true
+  federationRuleId: "<fdrl_...>"
+  organizationId: "<organization-id>"
+  serviceAccountId: "<svac_...>"
+  workspaceId: "<wrkspc_...>"
