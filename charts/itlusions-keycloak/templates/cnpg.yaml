@@ -2,7 +2,7 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-pg-cluster
+  name: {{ include "itlusions-keycloak.crName" . }}-pg-cluster
   namespace: {{ .Release.Namespace }}
 spec:
   instances: {{ .Values.database.instances | default 3 }}

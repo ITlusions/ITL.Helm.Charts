@@ -1,0 +1,24 @@
+loki:
+  loki:
+    limits_config:
+      retention_period: 720h
+  singleBinary:
+    persistence:
+      size: 100Gi
+      storageClass: <storage-class>
+
+grafana:
+  admin:
+    existingSecret: <secret-name>
+  ingress:
+    enabled: true
+    ingressClassName: <ingress-class>
+    hosts:
+      - <grafana-host>
+    tls:
+      - secretName: <tls-secret-name>
+        hosts:
+          - <grafana-host>
+  grafana.ini:
+    server:
+      root_url: https://<grafana-host>

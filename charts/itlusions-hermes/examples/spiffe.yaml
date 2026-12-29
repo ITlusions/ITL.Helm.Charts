@@ -1,0 +1,6 @@
+# Workload identity for the gateway through SPIRE.
+spiffe:
+  enabled: true
+  trustDomain: "<trust-domain>"
+  className: "<spire-controller-manager-class>"
+  audience: "https://<keycloak-host>/realms/<realm>"

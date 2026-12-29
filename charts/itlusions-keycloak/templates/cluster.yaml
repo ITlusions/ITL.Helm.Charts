@@ -1,12 +1,12 @@
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: Keycloak
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}
+  name: {{ include "itlusions-keycloak.crName" . }}
 spec:
   instances: {{ .Values.keycloak.instances }}
   db:
     vendor: {{ .Values.keycloak.db.vendor }}
-    host: {{ printf "%s-pg-cluster-rw" (include "itl.keycloak.tenants.crName" .) }}
+    host: {{ printf "%s-pg-cluster-rw" (include "itlusions-keycloak.crName" .) }}
     usernameSecret:
       name: {{ .Values.keycloak.db.usernameSecret.name }}
       key: {{ .Values.keycloak.db.usernameSecret.key }}
@@ -17,12 +17,12 @@ spec:
     httpEnabled: false
     httpPort: 8180
     httpsPort: 8543
-    tlsSecret: {{ include "itl.keycloak.tenants.crName" . }}-tls
+    tlsSecret: {{ include "itlusions-keycloak.crName" . }}-tls
   hostname:
-    hostname: {{ .Values.keycloak.hostname.hostname }}
+    hostname: {{ .Values.keycloak.hostname.hostname | quote }}
     strict: false
   proxy:
-    headers: {{ .Values.keycloak.proxy.headers }}
+    headers: {{ .Values.keycloak.proxy.headers | quote }}
   networkPolicy:
     enabled: false
   ingress:

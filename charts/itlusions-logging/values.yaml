@@ -1,0 +1,333 @@
+# Pod logs: Alloy (collect) -> Loki (store) -> Grafana (query).
+#
+# Highly available by default: three Loki replicas with S3 compatible object storage.
+# Needs three schedulable nodes and a Secret (see loki.singleBinary.extraEnvFrom) with the keys
+# S3_BUCKET, S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.
+# For a single replica on a volume, use examples/single.yaml.
+
+loki:
+  enabled: true
+  deploymentMode: Monolithic
+  commonLabels:
+    app: loki
+  loki:
+    # Single tenant, reachable inside the cluster only.
+    auth_enabled: false
+    commonConfig:
+      replication_factor: 3
+    storage:
+      type: s3
+      # Filled from the Secret through -config.expand-env.
+      bucketNames:
+        chunks: ${S3_BUCKET}
+        ruler: ${S3_BUCKET}
+        admin: ${S3_BUCKET}
+      s3:
+        endpoint: ${S3_ENDPOINT}
+        region: ${S3_REGION}
+        accessKeyId: ${S3_ACCESS_KEY_ID}
+        secretAccessKey: ${S3_SECRET_ACCESS_KEY}
+    schemaConfig:
+      configs:
+        - from: "2024-04-01"
+          store: tsdb
+          object_store: s3
+          schema: v13
+          index:
+            prefix: index_
+            period: 24h
+    limits_config:
+      # How long logs are kept.
+      retention_period: 336h
+      # One noisy pod must not take logging down.
+      ingestion_rate_mb: 8
+      ingestion_burst_size_mb: 16
+      per_stream_rate_limit: 3MB
+      per_stream_rate_limit_burst: 15MB
+    compactor:
+      retention_enabled: true
+      delete_request_store: s3
+  # No alerting rules are used. The rules sidecar would need read access to Secrets.
+  sidecar:
+    rules:
+      enabled: false
+  serviceAccount:
+    automountServiceAccountToken: false
+  singleBinary:
+    replicas: 3
+    # Drain one node at a time.
+    podDisruptionBudget:
+      maxUnavailable: 1
+    # Pods are kept on separate nodes; this also spreads them over zones where the cluster has them.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/instance: "{{ .Release.Name }}"
+    extraArgs:
+      - -config.expand-env=true
+    # Change the name to use another Secret.
+    extraEnvFrom:
+      - secretRef:
+          name: loki-object-storage
+    # Loki does not call the Kubernetes API.
+    automountServiceAccountToken: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+    persistence:
+      enabled: true
+      size: 20Gi
+      # Empty uses the cluster default StorageClass.
+      storageClass: null
+  # The simple scalable targets are not used in monolithic mode.
+  write:
+    replicas: 0
+  read:
+    replicas: 0
+  backend:
+    replicas: 0
+  gateway:
+    enabled: false
+  lokiCanary:
+    enabled: false
+  test:
+    enabled: false
+  resultsCache:
+    enabled: false
+  chunksCache:
+    enabled: false
+
+alloy:
+  enabled: true
+  crds:
+    create: false
+  global:
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+  controller:
+    type: daemonset
+    extraLabels:
+      app: alloy
+    podLabels:
+      app: alloy
+    # Also collect logs from self-managed control plane nodes.
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+    volumes:
+      extra:
+        - name: tmp
+          emptyDir: {}
+  rbac:
+    # Only what pod discovery and log tailing need. The upstream default also reads Secrets.
+    rules:
+      - apiGroups: [""]
+        resources: ["pods", "pods/log", "namespaces"]
+        verbs: ["get", "list", "watch"]
+    # The upstream template cannot render an empty list here.
+    clusterRules:
+      - apiGroups: [""]
+        resources: ["nodes"]
+        verbs: ["get", "list", "watch"]
+  configReloader:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+  alloy:
+    livenessProbe:
+      httpGet:
+        path: /-/healthy
+        port: 12345
+      initialDelaySeconds: 30
+      periodSeconds: 30
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    mounts:
+      extra:
+        - name: tmp
+          mountPath: /tmp
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 473
+      runAsGroup: 473
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+    configMap:
+      # Logs are read through the Kubernetes API, so no hostPath or root access is needed.
+      # Each pod only tails the pods on its own node.
+      content: |-
+        discovery.kubernetes "pods" {
+          role = "pod"
+          selectors {
+            role  = "pod"
+            field = "spec.nodeName=" + sys.env("HOSTNAME")
+          }
+        }
+
+        discovery.relabel "pods" {
+          targets = discovery.kubernetes.pods.targets
+          rule {
+            source_labels = ["__meta_kubernetes_namespace"]
+            target_label  = "namespace"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_name"]
+            target_label  = "pod"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_container_name"]
+            target_label  = "container"
+          }
+          rule {
+            source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+            target_label  = "app"
+          }
+        }
+
+        loki.source.kubernetes "pods" {
+          targets    = discovery.relabel.pods.output
+          forward_to = [loki.process.mask.receiver]
+        }
+
+        // Best-effort masking of common credential formats before storage. Only captured parts are
+        // replaced. It will miss things (see docs/2-security); applications must not log secrets.
+        loki.process "mask" {
+          // Passwords and tokens in URLs: scheme://user:pw@host, scheme://:pw@host, scheme://token@host.
+          stage.replace {
+            expression = `://[^/\s:@"',]*:([^/\s"',]+)@`
+            replace    = "***"
+          }
+          stage.replace {
+            expression = `://([^/\s:@"',]{8,})@`
+            replace    = "***"
+          }
+          // JWT and JWE, and AWS access key IDs.
+          stage.replace {
+            expression = `(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){0,2})`
+            replace    = "***"
+          }
+          stage.replace {
+            expression = `\b((?:AKIA|ASIA)[0-9A-Z]{16})\b`
+            replace    = "***"
+          }
+          // Authorization headers, also in JSON and Go header maps.
+          stage.replace {
+            expression = `(?i)authorization\\*["']?\s*[:=]\s*\[?\\*["']?(?:(?:bearer|basic|token|apikey)\s+)?([^\s"',;\\\]]+)`
+            replace    = "***"
+          }
+          // Bearer and ApiKey values without a header name. Short words are left alone.
+          stage.replace {
+            expression = `(?i)\b(?:bearer|apikey)\s+([A-Za-z0-9._~+/=-]*[0-9][A-Za-z0-9._~+/=-]*|[A-Za-z0-9._~+/=-]{20,})`
+            replace    = "***"
+          }
+          // Cookie and Set-Cookie: the whole value.
+          stage.replace {
+            expression = `(?i)cookie["']?\s*[:=]\s*\[?(?:"((?:\\.|[^"\\])+)"|'([^']+)'|([^\s"'\[\\=][^"=\r\n]*(?:=(?:"[^"]*")?[^"=\r\n]*)*))`
+            replace    = "***"
+          }
+          // Quoted values, including spaces and escaped quotes.
+          stage.replace {
+            expression = `(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|secret[_-]?(?:access[_-]?)?key|access[_-]?key(?:[_-]?id)?)["']?(?:\s*:\s*|=|\s+=\s+)\[?(?:"((?:\\.|[^"\\])+)"|'((?:\\.|[^'\\])+)')`
+            replace    = "***"
+          }
+          // JSON that was escaped into a string.
+          stage.replace {
+            expression = `(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|secret[_-]?(?:access[_-]?)?key|access[_-]?key(?:[_-]?id)?)\\+["']\s*:\s*\\+["']([^\\"]+)`
+            replace    = "***"
+          }
+          // Command line flags followed by a space.
+          stage.replace {
+            expression = `(?i)--(?:password|passwd|pwd|client[_-]secret|secret[_-](?:access[_-])?key|secret|token|api[_-]?key)[ \t]+(?:"([^"]+)"|'([^']+)'|([^\s"'-][^\s"']*))`
+            replace    = "***"
+          }
+          // XML elements.
+          stage.replace {
+            expression = `(?i)<(?:password|passwd|pwd|secret|token|api[_-]?key)>([^<]+)<`
+            replace    = "***"
+          }
+          // Unquoted passwords may contain & , ; and @, so everything up to a space or quote goes.
+          stage.replace {
+            expression = `(?i)(?:password|passwd|pwd)["']?(?:\s*:\s*|=|\s+=\s+)\[?([^\s"'\\][^\s"']*)`
+            replace    = "***"
+          }
+          // Other unquoted secrets, tokens and keys end at a separator.
+          stage.replace {
+            expression = `(?i)(?:secret|token|api[_-]?key|secret[_-]?(?:access[_-]?)?key|access[_-]?key(?:[_-]?id)?)["']?(?:\s*:\s*|=|\s+=\s+)\[?([^\s"'\\,;&}\]]+)`
+            replace    = "***"
+          }
+          forward_to = [loki.write.default.receiver]
+        }
+
+        loki.write "default" {
+          endpoint {
+            url = "{{ include "itlusions-logging.lokiUrl" . }}/loki/api/v1/push"
+          }
+        }
+
+# Loki has no authentication, so only these may connect to it: Alloy, Loki itself and pods labelled
+# app.kubernetes.io/name=grafana in the release namespace.
+networkPolicy:
+  enabled: true
+  # More NetworkPolicy peers, for example a Grafana in another namespace or Prometheus.
+  extraClients: []
+
+grafana:
+  enabled: true
+  # Grafana does not call the Kubernetes API: no sidecar is enabled. Turn both back on for sidecars.
+  automountServiceAccountToken: false
+  rbac:
+    create: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # The volume is made writable through fsGroup, so no root init container is needed.
+  initChownData:
+    enabled: false
+  persistence:
+    enabled: true
+    size: 5Gi
+  # A ReadWriteOnce volume cannot be shared during a rolling update.
+  deploymentStrategy:
+    type: Recreate
+  # Set existingSecret when deploying with GitOps; otherwise the chart generates a password.
+  admin:
+    existingSecret: ""
+  testFramework:
+    enabled: false
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          type: loki
+          access: proxy
+          url: '{{ include "itlusions-logging.lokiUrl" . }}'
+          isDefault: true

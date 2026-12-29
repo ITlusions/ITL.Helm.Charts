@@ -1,0 +1,12 @@
+apiVersion: v2
+name: itlusions-traefik
+description: ITlusions wrapper for Traefik with an optional cert-manager certificate and IP allowlist
+icon: https://raw.githubusercontent.com/traefik/traefik/master/docs/content/assets/img/traefik.logo.png
+type: application
+version: 0.1.0
+appVersion: "v3.8.3"
+kubeVersion: ">=1.30.0-0"
+dependencies:
+  - name: traefik
+    version: "43.4.0"
+    repository: "oci://ghcr.io/traefik/helm"

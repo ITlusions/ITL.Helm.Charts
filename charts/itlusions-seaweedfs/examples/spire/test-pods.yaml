@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: logging}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: s3-token-helper, namespace: logging}
+data:
+  helper.conf: |
+    agent_address = "/spiffe-workload-api/spire-agent.sock"
+    cert_dir = "/token"
+    daemon_mode = true
+    jwt_svids = [{jwt_audience = "seaweedfs-s3", jwt_svid_file_name = "token"}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: loki, namespace: logging}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: intruder, namespace: logging}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: s3-test-loki, namespace: logging, labels: {app: s3-test}}
+spec:
+  serviceAccountName: loki
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: token
+      image: ghcr.io/spiffe/spiffe-helper:0.12.4
+      args: ["-config", "/etc/helper/helper.conf"]
+      securityContext: &sc {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      volumeMounts:
+        - {name: spiffe, mountPath: /spiffe-workload-api, readOnly: true}
+        - {name: token, mountPath: /token}
+        - {name: conf, mountPath: /etc/helper}
+    - name: aws
+      image: amazon/aws-cli:2.44.9
+      command: ["sleep", "3600"]
+      securityContext: *sc
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: AWS_REGION, value: us-east-1}
+        - {name: AWS_ROLE_ARN, value: "arn:aws:iam::role/loki"}
+        - {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /token/token}
+        - {name: AWS_ENDPOINT_URL_STS, value: "http://seaweedfs-s3.seaweedfs.svc:8333"}
+        - {name: AWS_ENDPOINT_URL_S3, value: "http://seaweedfs-s3.seaweedfs.svc:8333"}
+      volumeMounts:
+        - {name: token, mountPath: /token, readOnly: true}
+  volumes:
+    - name: spiffe
+      csi: {driver: csi.spiffe.io, readOnly: true}
+    - {name: token, emptyDir: {medium: Memory}}
+    - name: conf
+      configMap: {name: s3-token-helper}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: s3-test-intruder, namespace: logging, labels: {app: s3-test}}
+spec:
+  serviceAccountName: intruder
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: token
+      image: ghcr.io/spiffe/spiffe-helper:0.12.4
+      args: ["-config", "/etc/helper/helper.conf"]
+      securityContext: &sc {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      volumeMounts:
+        - {name: spiffe, mountPath: /spiffe-workload-api, readOnly: true}
+        - {name: token, mountPath: /token}
+        - {name: conf, mountPath: /etc/helper}
+    - name: aws
+      image: amazon/aws-cli:2.44.9
+      command: ["sleep", "3600"]
+      securityContext: *sc
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: AWS_REGION, value: us-east-1}
+        - {name: AWS_ROLE_ARN, value: "arn:aws:iam::role/loki"}
+        - {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /token/token}
+        - {name: AWS_ENDPOINT_URL_STS, value: "http://seaweedfs-s3.seaweedfs.svc:8333"}
+        - {name: AWS_ENDPOINT_URL_S3, value: "http://seaweedfs-s3.seaweedfs.svc:8333"}
+      volumeMounts:
+        - {name: token, mountPath: /token, readOnly: true}
+  volumes:
+    - name: spiffe
+      csi: {driver: csi.spiffe.io, readOnly: true}
+    - {name: token, emptyDir: {medium: Memory}}
+    - name: conf
+      configMap: {name: s3-token-helper}

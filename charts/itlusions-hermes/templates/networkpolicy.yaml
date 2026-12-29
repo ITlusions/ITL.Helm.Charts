@@ -1,0 +1,42 @@
+{{- if .Values.networkPolicy.enabled }}
+# Gateway: nothing connects in. Messaging platforms are dialled outward.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "itlusions-hermes.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  policyTypes: ["Ingress"]
+{{- if .Values.dashboard.enabled }}
+{{- if and .Values.ingress.enabled (not .Values.networkPolicy.ingressFrom) }}
+{{- fail "networkPolicy.ingressFrom is required with ingress.enabled: name your ingress controller, or the ingress cannot reach the dashboard" }}
+{{- end }}
+---
+# Dashboard: only the listed peers (your ingress controller) reach the port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}-dashboard
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "itlusions-hermes.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: dashboard
+  policyTypes: ["Ingress"]
+  {{- with .Values.networkPolicy.ingressFrom }}
+  ingress:
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $.Values.dashboard.port }}
+  {{- end }}
+{{- end }}
+{{- end }}

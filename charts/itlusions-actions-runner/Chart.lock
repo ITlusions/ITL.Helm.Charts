@@ -1,0 +1,6 @@
+dependencies:
+- name: gha-runner-scale-set
+  repository: oci://ghcr.io/actions/actions-runner-controller-charts
+  version: 0.15.1
+digest: sha256:58266ba4baeac36350a5d13ccc180e8dd3660adf841afa3c9f0043fb5a468298
+generated: "2026-12-24T09:20:31.4913993+01:00"

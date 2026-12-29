@@ -1,6 +1,6 @@
 apiVersion: v2
 name: itlusions-cert-manager
-icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+icon: https://itlusions.com/assets/img/icon-512.png
 description: ITlusions wrapper voor cert-manager
 type: application
 version: 0.1.0

@@ -1,0 +1,14 @@
+Runner scale set {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
+
+Check status:
+  kubectl -n {{ .Release.Namespace }} get autoscalingrunnersets
+  kubectl -n {{ .Release.Namespace }} get pods
+
+If the scale set stays Pending, the controller cannot authenticate to GitHub. Check the Secret
+{{ .Values.runners.githubConfigSecret }} and the controller logs.
+
+{{- if .Values.setupPage.enabled }}
+First deployment: open https://{{ .Values.setupPage.hostname }}/setup and choose "Set up the runners".
+{{- else }}
+The Secret must hold a GitHub App or token. Set setupPage.enabled=true to have a page create it.
+{{- end }}

@@ -1,0 +1,51 @@
+# ITlusions internal Traefik instance (release traefik-internal): LAN and VPN only, Gateway API.
+# Layered on top of values.yaml.
+# The Gateway needs the Secret internal-tls, and no issuer for it exists yet.
+traefik:
+  ingressClass:
+    enabled: false
+  providers:
+    kubernetesIngress:
+      enabled: false
+    kubernetesGateway:
+      enabled: true
+  gatewayClass:
+    name: traefik-internal
+  gateway:
+    name: internal
+    listeners:
+      web: null
+      websecure:
+        port: 8443
+        protocol: HTTPS
+        namespacePolicy:
+          from: All
+        mode: Terminate
+        certificateRefs:
+          - name: internal-tls
+  ports:
+    web:
+      expose:
+        default: false
+  service:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: traefik-internal.k8s.int.itlusions.nl
+    spec:
+      loadBalancerIP: 10.99.99.26
+      loadBalancerSourceRanges:
+        - 127.0.0.1/32
+        - 10.99.1.0/24
+        - 10.99.2.0/24
+        - 10.99.99.0/24
+        - 10.99.100.0/24
+        - 192.168.1.0/24
+  additionalArguments: []
+
+acl:
+  sourceRange:
+    - 127.0.0.1/32
+    - 10.99.1.0/24
+    - 10.99.2.0/24
+    - 10.99.99.0/24
+    - 10.99.100.0/24
+    - 192.168.1.0/24

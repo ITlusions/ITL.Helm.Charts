@@ -1,0 +1,3 @@
+# Smallest override: your own UI host. Secrets and the CNPG operator are still required (see README).
+oauth2Proxy:
+  host: s3-admin.example.com

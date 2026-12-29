@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 660" width="1040" height="660" role="img" aria-labelledby="t d">
+<title id="t">Audit sources</title>
+<desc id="d">Hermes writes sign-in, agent, gateway and conversation records to the shared volume. Keycloak, Kubernetes and the model provider keep their own records if enabled. Tetragon, a Hermes plugin and a central log store are planned.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker></defs>
+<rect x="0" y="0" width="1040" height="660" fill="#ffffff"/>
+<g font-family="Arial, sans-serif">
+<rect x="20" y="30" width="290" height="60" rx="6" fill="#ebfbee" stroke="#2b8a3e" stroke-width="1.5"/>
+<text x="165.0" y="57.0" font-size="14" fill="#1b4d24" text-anchor="middle" font-weight="bold">Dashboard pod</text>
+<text x="165.0" y="75.0" font-size="12" fill="#1b4d24" text-anchor="middle">only with dashboard.enabled</text>
+<rect x="20" y="130" width="290" height="60" rx="6" fill="#ebfbee" stroke="#2b8a3e" stroke-width="1.5"/>
+<text x="165.0" y="157.0" font-size="14" fill="#1b4d24" text-anchor="middle" font-weight="bold">Gateway pod</text>
+<text x="165.0" y="175.0" font-size="12" fill="#1b4d24" text-anchor="middle">messaging and cron</text>
+<rect x="420" y="20" width="600" height="270" rx="6" fill="#eef4ff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="720" y="43" font-size="14" fill="#1c2f7a" text-anchor="middle" font-weight="bold">Shared volume /opt/data (agent can change or delete)</text>
+<rect x="440" y="58" width="560" height="50" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="720.0" y="80.0" font-size="14" fill="#212529" text-anchor="middle" font-weight="bold">logs/dashboard-auth.log</text>
+<text x="720.0" y="98.0" font-size="12" fill="#212529" text-anchor="middle">sign-in events, JSON lines, token fields removed</text>
+<rect x="440" y="116" width="560" height="50" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="720.0" y="138.0" font-size="14" fill="#212529" text-anchor="middle" font-weight="bold">logs/agent.log, logs/errors.log</text>
+<text x="720.0" y="156.0" font-size="12" fill="#212529" text-anchor="middle">agent activity; warnings and errors</text>
+<rect x="440" y="174" width="560" height="50" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="720.0" y="196.0" font-size="14" fill="#212529" text-anchor="middle" font-weight="bold">logs/gateway.log, logs/gateways/default/</text>
+<text x="720.0" y="214.0" font-size="12" fill="#212529" text-anchor="middle">gateway and supervised process output</text>
+<rect x="440" y="232" width="560" height="50" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="720.0" y="254.0" font-size="14" fill="#212529" text-anchor="middle" font-weight="bold">state.db, sessions/</text>
+<text x="720.0" y="272.0" font-size="12" fill="#212529" text-anchor="middle">conversation history</text>
+<polyline points="310,60 380,60 380,83 438,83" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<polyline points="310,160 418,160" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="364" y="152" font-size="12" fill="#212529" text-anchor="middle">writes</text>
+<text x="346" y="52" font-size="12" fill="#212529" text-anchor="middle">writes</text>
+<text x="20" y="325" font-size="14" fill="#212529" text-anchor="start" font-weight="bold">Outside the pods, only if enabled or provided there</text>
+<rect x="20" y="340" width="320" height="70" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="180.0" y="364.0" font-size="14" fill="#343a40" text-anchor="middle" font-weight="bold">Keycloak</text>
+<text x="180.0" y="382.0" font-size="12" fill="#343a40" text-anchor="middle">login and admin events</text>
+<text x="180.0" y="398.0" font-size="12" fill="#343a40" text-anchor="middle">if event logging is enabled</text>
+<rect x="360" y="340" width="320" height="70" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="520.0" y="364.0" font-size="14" fill="#343a40" text-anchor="middle" font-weight="bold">Kubernetes API audit log</text>
+<text x="520.0" y="382.0" font-size="12" fill="#343a40" text-anchor="middle">exec, secret and deployment changes</text>
+<text x="520.0" y="398.0" font-size="12" fill="#343a40" text-anchor="middle">if enabled on the cluster</text>
+<rect x="700" y="340" width="320" height="70" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="860.0" y="372.0" font-size="14" fill="#343a40" text-anchor="middle" font-weight="bold">Model provider</text>
+<text x="860.0" y="390.0" font-size="12" fill="#343a40" text-anchor="middle">usage logs</text>
+<rect x="20" y="470" width="320" height="60" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="180.0" y="497.0" font-size="14" fill="#495057" text-anchor="middle" font-weight="bold">Tetragon (PLANNED)</text>
+<text x="180.0" y="515.0" font-size="12" fill="#495057" text-anchor="middle">process, file and network events</text>
+<rect x="360" y="470" width="320" height="60" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="520.0" y="497.0" font-size="14" fill="#495057" text-anchor="middle" font-weight="bold">Hermes hook plugin (PLANNED)</text>
+<text x="520.0" y="515.0" font-size="12" fill="#495057" text-anchor="middle">tool calls and approvals to stdout</text>
+<rect x="700" y="470" width="320" height="60" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="860.0" y="497.0" font-size="14" fill="#495057" text-anchor="middle" font-weight="bold">Central log store (PLANNED)</text>
+<text x="860.0" y="515.0" font-size="12" fill="#495057" text-anchor="middle">agent has no write/delete rights</text>
+<polyline points="180,530 180,560 820,560 820,532" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
+<line x1="520" y1="530" x2="520" y2="560" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<polyline points="180,410 180,440 800,440 800,468" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
+<text x="440" y="432" font-size="12" fill="#495057" text-anchor="middle">planned: Keycloak user events to the log store</text>
+<rect x="20" y="590" width="34" height="18" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
+<text x="62" y="604" font-size="12" fill="#212529" text-anchor="start">solid = exists today</text>
+<rect x="240" y="590" width="34" height="18" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="282" y="604" font-size="12" fill="#212529" text-anchor="start">dashed = planned, not built</text>
+<text x="20" y="640" font-size="12" fill="#495057" text-anchor="start">Today nothing is sent to a central store; records on the volume are not tamper-proof.</text>
+</g>
+</svg>

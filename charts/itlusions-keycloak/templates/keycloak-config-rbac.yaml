@@ -25,11 +25,11 @@ rules:
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames:
-      - "{{ include "itl.keycloak.tenants.crName" . }}-initial-admin"
-      - "{{ include "itl.keycloak.tenants.crName" . }}-admin"
-      - "{{ .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" (include "itl.keycloak.tenants.crName" .)) }}"
-      - "{{ .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" (include "itl.keycloak.tenants.crName" .)) }}"
-      - "{{ .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" (include "itl.keycloak.tenants.crName" .)) }}"
+      - "{{ include "itlusions-keycloak.crName" . }}-initial-admin"
+      - "{{ include "itlusions-keycloak.crName" . }}-admin"
+      - "{{ .Values.keycloakConfig.standardAdmin.secretName | default (printf "%s-standard-admin" (include "itlusions-keycloak.crName" .)) }}"
+      - "{{ .Values.keycloakConfig.breakglass.secretName | default (printf "%s-breakglass" (include "itlusions-keycloak.crName" .)) }}"
+      - "{{ .Values.keycloakConfig.kccli.secretName | default (printf "%s-kccli" (include "itlusions-keycloak.crName" .)) }}"
     verbs: ["get", "update", "patch"]
   - apiGroups: [""]
     resources: ["secrets"]

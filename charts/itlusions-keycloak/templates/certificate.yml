@@ -1,17 +1,17 @@
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: {{ include "itl.keycloak.tenants.crName" . }}-tls
+  name: {{ include "itlusions-keycloak.crName" . }}-tls
   namespace: {{ .Release.Namespace }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
 spec:
-  secretName: {{ include "itl.keycloak.tenants.crName" . }}-tls
+  secretName: {{ include "itlusions-keycloak.crName" . }}-tls
   issuerRef:
     name: letsencrypt-issuer
     kind: ClusterIssuer
   dnsNames:
-    - {{ .Values.keycloak.hostname.hostname }}
+    - {{ .Values.keycloak.hostname.hostname | quote }}
 {{- range .Values.certificate.additionalDnsNames }}
     - {{ . }}
 {{- end }}

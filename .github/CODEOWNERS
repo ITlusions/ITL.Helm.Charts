@@ -6,4 +6,6 @@ charts/*/exceptions.json @ITlusions/security-admin @ITlusions/platform-admin
 charts/*/exceptions.yaml.sigstore.json @ITlusions/security-admin @ITlusions/platform-admin
 charts/*/.ciignore @ITlusions/security-admin @ITlusions/platform-admin
 security/exceptions/ @ITlusions/security-admin @ITlusions/platform-admin
+security/security-profiles.yaml @ITlusions/security-admin @ITlusions/platform-admin
+charts/*/.ciconfig @ITlusions/security-admin @ITlusions/platform-admin
 .github/workflows/ @ITlusions/security-admin @ITlusions/platform-admin
