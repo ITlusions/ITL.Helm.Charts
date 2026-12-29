@@ -37,7 +37,7 @@ keycloakConfig:
   # version at all. alpine/k8s actually has real per-version tags.
   kubectlImage:
     repository: alpine/k8s
-    tag: "1.37.4"   # confirmed real tag, matches this cluster's K8s v1.37.1 per ITL.K8s/docs/1-cluster/1.3-capabilities.md - verified against hub.docker.com/r/alpine/k8s/tags 2026-10-24
+    tag: "1.38.0"   # confirmed real tag, matches this cluster's K8s v1.37.1 per ITL.K8s/docs/1-cluster/1.3-capabilities.md - verified against hub.docker.com/r/alpine/k8s/tags 2026-10-24
 
   # Persistent, human-loginable master-realm admin for day-to-day console
   # access. Unlike the one-time initial-admin bootstrap user, this one
@@ -85,7 +85,7 @@ keycloak:
   # Init containers for custom setup (optional)
   # initContainers:
   #   - name: theme-downloader
-  #     image: busybox:1.37.0
+  #     image: busybox:1.38.0
   #     command:
   #       - sh
   #       - -c
