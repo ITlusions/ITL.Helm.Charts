@@ -76,6 +76,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          mkdir -p dist
           helm pull oci://ghcr.io/itlusions/"$NAME" --version "$VERSION" --destination dist/
 
       - name: Log in to the Forgejo registry

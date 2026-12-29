@@ -1,6 +1,6 @@
 apiVersion: v2
-name: itl.keycloak
-version: 0.1.1
+name: itlusions-keycloak
+version: 0.2.0
 description: A Helm chart for deploying a Keycloak cluster and database
 type: application
 keywords:
@@ -14,7 +14,8 @@ maintainers:
 sources:
   - https://github.com/itlusions/itl.keycloak
 dependencies:
-  - name: keycloak-operator
-    version: 0.1.1
+  - name: itlusions-keycloak-operator
+    alias: keycloak-operator
+    version: 0.2.0
     repository: file://../itlusions-keycloak-operator
     condition: operator.enabled
