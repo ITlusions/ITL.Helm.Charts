@@ -1,0 +1,144 @@
+{{- $o := .Values.oauth2Proxy }}
+{{- $name := printf "%s-oauth2-proxy" .Release.Name }}
+{{- $admin := printf "%s-admin:%v" (ternary .Release.Name (printf "%s-seaweedfs" .Release.Name) (contains "seaweedfs" .Release.Name)) (.Values.seaweedfs.admin.port | default 12535) }}
+{{- $conf := .Files.Get "files/username-proxy.conf" | replace "ADMIN_UPSTREAM" $admin }}
+# The open-source admin UI cannot read who signed in, so nginx puts the name oauth2-proxy forwards into the page.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-username
+data:
+  default.conf: |
+    {{- $conf | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $o.replicas }}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+      annotations:
+        checksum/username-conf: {{ $conf | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: {app: {{ $name }}}
+      containers:
+        - name: oauth2-proxy
+          image: {{ $o.image }}
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url={{ $o.issuerUrl }}
+            - --client-id={{ $o.clientId }}
+            - --redirect-url=https://{{ $o.host }}/oauth2/callback
+            - --oidc-groups-claim=seaweedfs_roles
+            - --allowed-group={{ $o.allowedGroup }}
+            - --scope=openid profile email
+            - --email-domain=*
+            - --code-challenge-method=S256
+            # Single sign-on: go straight to Keycloak, and end its session on sign out.
+            - --skip-provider-button=true
+            - --backend-logout-url={{ $o.issuerUrl }}/protocol/openid-connect/logout?id_token_hint={id_token}
+            - --cookie-secure=true
+            - --reverse-proxy=true
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://127.0.0.1:8081
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: {{ $o.existingSecret }}, key: client-secret}}
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom: {secretKeyRef: {name: {{ $o.existingSecret }}, key: cookie-secret}}
+          ports: [{name: http, containerPort: 4180}]
+          readinessProbe: {httpGet: {path: /ready, port: http}}
+          livenessProbe: {httpGet: {path: /ping, port: http}}
+          resources: {{- toYaml $o.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+        - name: username
+          image: {{ $o.usernameImage }}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 101
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: username-conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: username-conf
+          configMap: {name: {{ $name }}-username}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports: [{name: http, port: 4180, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{hosts: [{{ $o.host }}], secretName: {{ .Values.ingress.tlsSecretName }}}]
+  rules:
+    - host: {{ $o.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: {{ $name }}, port: {name: http}}}
+---
+# The admin UI's Logout only clears its own session, so send it to the proxy's sign out.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $name }}-logout
+spec:
+  redirectRegex:
+    regex: ^https?://([^/]+)/logout.*$
+    replacement: https://${1}/oauth2/sign_out?rd=%2F
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-logout
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ $name }}-logout@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{hosts: [{{ $o.host }}], secretName: {{ .Values.ingress.tlsSecretName }}}]
+  rules:
+    - host: {{ $o.host }}
+      http:
+        paths:
+          - path: /logout
+            pathType: Exact
+            backend: {service: {name: {{ $name }}, port: {name: http}}}

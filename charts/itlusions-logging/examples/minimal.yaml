@@ -1,0 +1,4 @@
+grafana:
+  admin:
+    # Secret with the keys admin-user and admin-password.
+    existingSecret: <secret-name>

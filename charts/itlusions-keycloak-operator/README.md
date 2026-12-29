@@ -1,4 +1,4 @@
-# keycloak-operator
+# itlusions-keycloak-operator
 
 Installs the Keycloak operator (k8s.keycloak.org) with its RBAC and Deployment.
 The operator is cluster-wide: enable it in one release only.

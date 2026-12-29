@@ -1,0 +1,12 @@
+Pod logs are collected by Alloy and stored in Loki.
+{{- if ne .Values.loki.loki.storage.type "filesystem" }}
+Loki starts only when the object storage Secret exists (see the README).
+{{- end }}
+{{- if .Values.grafana.enabled }}
+
+Query them in Grafana (Explore > Loki), for example: {namespace="kube-system"}
+{{- else }}
+
+Add this Loki datasource to your Grafana:
+  {{ include "itlusions-logging.lokiUrl" . }}
+{{- end }}
