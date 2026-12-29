@@ -1,13 +1,13 @@
 {{/*
-Common template helpers for the itl.keycloak.tenants Helm chart.
+Common template helpers for the itlusions-keycloak Helm chart.
 */}}
 
-{{- define "itl.keycloak.tenants.fullname" -}}
+{{- define "itlusions-keycloak.fullname" -}}
 {{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "itl.keycloak.tenants.labels" -}}
-app: {{ include "itl.keycloak.tenants.fullname" . }}
+{{- define "itlusions-keycloak.labels" -}}
+app: {{ include "itlusions-keycloak.fullname" . }}
 release: {{ .Release.Name }}
 chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
 {{- end -}}
@@ -19,11 +19,11 @@ tenants sharing a release; leave it empty for a single-tenant deploy to get
 a clean name with no trailing dash (e.g. "itl-keycloak" instead of
 "itl-keycloak-").
 */}}
-{{- define "itl.keycloak.tenants.crName" -}}
+{{- define "itlusions-keycloak.crName" -}}
 {{- printf "%s-%s" .Release.Name .Values.keycloak.name | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "itl.keycloak.tenants.serviceAccountName" -}}
+{{- define "itlusions-keycloak.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create -}}
 {{ .Release.Name }}-{{ .Chart.Name }}
 {{- else -}}
@@ -31,7 +31,7 @@ a clean name with no trailing dash (e.g. "itl-keycloak" instead of
 {{- end -}}
 {{- end -}}
 
-# {{- define "itl.keycloak.tenants.secretCredentials" -}}
+# {{- define "itlusions-keycloak.secretCredentials" -}}
 # {{- $keycloak := .Values.keycloak | default dict -}}
 # {{- $secretNamespace := $keycloak.secretNamespace | default .Release.Namespace -}}
 # {{- $secretName := printf "itl-cnpg-clusters-%s-secret" ($keycloak.name | default "itlcnpg01") -}}

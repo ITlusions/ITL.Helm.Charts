@@ -1,75 +1,102 @@
 namespace:
   create: true
-  name: itlusions-headscale
+  name: itl-headscale
 
 image:
-  repository: ghcr.io/juanfont/headscale
-  tag: "v0.29.8"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
+  repository: headscale/headscale
+  tag: "v0.29.9"
 
-# Publieke hostnaam waarop apparaten en de OIDC-loginflow verbinden.
-# Headscale spreekt HTTP(S) en wordt via de Envoy Gateway ontsloten.
+# Public hostname remote devices (and the OIDC login flow) connect to.
+# Fronted by the PUBLIC Traefik instance (see ITL.K8s/docs/1-cluster/1.4-ingress.md) -
+# this is deliberately different from ITL.Wireguard's design, where the
+# tunnel itself was raw UDP and couldn't go through an HTTP reverse proxy.
+# Headscale's client protocol IS HTTP(S) (long-lived connections, HTTP/2),
+# so it can sit behind Traefik like any other public service - but Headscale's
+# own docs note they don't officially test/support reverse proxies, so
+# watch for connection-drop issues under load and be ready to front it
+# directly via a LoadBalancer Service instead if that happens.
 serverUrl: "https://headscale.itlusions.com"
 
-# Adresbereik van het tailnet (Tailscale CGNAT-standaard).
+# The tailnet's own address range, handed out to connected devices.
+# 100.64.0.0/10 is the standard Tailscale/Headscale CGNAT range - not an
+# arbitrary choice like ITL.Wireguard's 10.90.0.0/24 was, this is what
+# Tailscale clients are actually designed to expect by default. Missing
+# entirely until confirmed live 2026-10-24 ("no IPv4 or IPv6 prefix
+# configured, minimum one prefix is required") - the field existed in
+# templates/configmap.yaml referencing .Values.internalSubnet, but nothing
+# in this file ever actually defined it, so it silently rendered empty.
 internalSubnet: "100.64.0.0/10"
+
+# Names answered with an internal address, so VPN clients reach them through the tunnel.
+dnsExtraRecords:
+  - name: headplane.itlusions.com
+    type: A
+    value: 10.99.99.27
 
 service:
   port: 8080
   metricsPort: 9090
 
-# Gateway API: HTTPRoute aan de bestaande Gateway `eg` in namespace `auth`.
-# De listener en het certificaat voor de hostnaam moeten in de api-gateway-configuratie staan.
-route:
-  hostname: headscale.itlusions.com
-  gateway:
-    name: eg
-    namespace: auth
-
-# Toegangslijst voor de Headplane- en Swagger-routes. Leeg betekent: alles geweigerd.
-# Vul hier de bron-CIDR's van het interne netwerk in.
-adminAllowedCIDRs: []
-
-# Pod-CIDR van DOKS. Controleer dit op het cluster voordat je het vastlegt.
-trustedProxies:
-  - "10.244.0.0/16"
+ingress:
+  # On the PUBLIC Traefik instance - the whole point is remote (off-LAN)
+  # devices need to reach this to join the tailnet.
+  className: itl-traefik
+  host: headscale.itlusions.com
+  clusterIssuer: letsencrypt-issuer
+  tlsSecretName: headscale-itlusions-com-tls
+  # headscale.itlusions.com stays the one true server_url (embedded in every
+  # client's registration) - this is just making the .nl alias not fail
+  # with a scary "intercepted connection" warning. Confirmed live 2026-10-24:
+  # headscale.itlusions.nl already resolves (same dual-domain DNS pattern as
+  # the rest of this project) to the same public IP, but had no matching
+  # Ingress/cert, so Traefik served its default self-signed cert for it -
+  # which is exactly what triggered a real Tailscale client's "likely
+  # intercepted connection" health warning on first connect.
+  additionalHosts:
+    - headscale.itlusions.nl
 
 database:
+  # Headscale's own docs now call Postgres "highly discouraged, legacy only" -
+  # reversed from older guidance. SQLite on a persistent volume is the
+  # current recommendation, same pattern as ITL.Wireguard's /config PVC.
   path: /var/lib/headscale/db.sqlite
 
 storage:
-  # DOKS-standaard; controleer de beschikbare StorageClass op het cluster.
-  storageClassName: do-block-storage
-  size: 1Gi
-
-# Genereert de OIDC-clientsecret via lookup (alleen bij helm install/upgrade).
-# De preauth-key van de subnet router moet je zelf aanleveren, zie subnetRouter.authKeySecretRef.
-secrets:
-  manage: true
-
-# DNS-basisdomein voor MagicDNS binnen het tailnet.
-magicDnsBaseDomain: ts.itlusions.com
+  # ha-gen-lh, not ha-secure-lh: see ITL.Wireguard's values.yaml/README for
+  # why - ha-secure-lh has a broken Longhorn StorageClass parameter on this
+  # cluster (confirmed 2026-10-23), unrelated to this chart.
+  storageClassName: ha-gen-lh
+  size: 256Mi
 
 oidc:
+  # This gates DEVICE/USER login for `tailscale up --login-server=...` -
+  # separate from Headplane's own OIDC login for the admin UI (different
+  # KeycloakOIDCClient, see ITL.Headscale.UI).
   issuer: "https://sts.itlusions.com/realms/itlusions"
-  # Secret moet de sleutel client-secret bevatten.
+  # Secret must contain CLIENT_ID and CLIENT_SECRET keys.
   clientSecretRef:
     name: headscale-oidc-secret
-  # Groepen moeten in Keycloak bestaan voordat deze chart live gaat.
-  # Volledige groepspaden, zoals de itlusions-groups-scope ze uitgeeft.
-  # Open punt: de groepsnaam voor VPN-toegang moet nog worden vastgesteld.
+  # Restrict who can actually join the tailnet. Group must exist in Keycloak
+  # BEFORE this is live - this chart doesn't create it. Decided 2026-10-23:
+  # new dedicated group, not reused from an existing one and not a whole
+  # email domain.
   allowedGroups:
-    - "/itlusions-prod-platform-vpn"
+    - "/vpn-users"
   scope:
     - openid
     - profile
     - email
 
 keycloak:
+  # Set true to have this chart create the KeycloakOIDCClient CR - see
+  # ITL.AuthGateway's _keycloakoidcclient.yaml for the schema this is
+  # modeled on (same corrected KeycloakOIDCClient kind, not the stale
+  # KeycloakClient kind itl.website's chart incorrectly assumes).
   enabled: true
-  keycloakCRName: itlusions-keycloak
+  keycloakCRName: itl-keycloak
   realm: itlusions
-  namespace: auth   # namespace van de Keycloak-CR
-  clientId: itlusions-headscale
+  clientId: headscale
+  namespace: itl-keycloak   # the Keycloak CR's own namespace, not itl-headscale
   displayName: "Headscale"
   redirectUris:
     - "https://headscale.itlusions.com/oidc/callback"
@@ -81,23 +108,61 @@ keycloak:
 
 resources: {}
 
-# In-cluster Tailscale-client als subnet router. Staat standaard uit: vul de routes in
-# voordat je deze inschakelt.
+# How long the Headscale pod stays bound to a not-ready or unreachable node before eviction.
+failoverTolerationSeconds: 30
+
+# In-cluster Tailscale client acting as a subnet router - lets remote
+# tailnet clients ("on the road") reach cluster-internal resources and the
+# physical LAN, not just the Headscale server itself. Added 2026-10-24,
+# same architectural pattern as ITL.Wireguard's in-cluster gateway pod
+# (separate lifecycle from the Headscale server itself - its pod restarts
+# shouldn't flap this one's tailnet session, hence a dedicated Deployment,
+# not something bolted into the headscale container).
 subnetRouter:
-  enabled: false
+  enabled: true
   image:
     repository: tailscale/tailscale
-    tag: "v1.106.5"   # controleer de release vóór uitrol als deze lang ongebruikt blijft
-  hostname: "itlusions-cluster-gateway"
-  # Secret moet een Headscale-preauth-key bevatten (sleutel authkey).
+    tag: "v1.106.6"
+  hostname: "itl-gateway-a"
+  # The pod runs with hostNetwork (NAT traversal, see templates/subnet-router.yaml), so tailscaled
+  # creates tailscale0 (MTU 1280) in the NODE's network namespace. It is kept on one node by
+  # preference (not a hard pin, so it can still move if that node is down): on 2026-12-07 a helm
+  # upgrade rescheduled it from itl-w01 to itl-w02, and during that time the SPIRE agent on
+  # itl-w02 (hostNetwork too) failed its TLS handshake to the SPIRE server; it recovered once the
+  # pod left. Not proven to be the cause: with the pod back on itl-w01 the same test passes.
+  # Empty = let the scheduler choose.
+  preferredNode: itl-w01
+  # Second gateway with the same routes, for failover. It is never scheduled on the node of the
+  # first one. Its routes need approval in Headscale once. VPN traffic from it reaches Traefik
+  # as that node's Cilium address: keep the UI chart's allowlist in step.
+  secondary:
+    enabled: true
+    hostname: "itl-gateway-b"
+    # 0 until the findings in docs/4-test-reports/4.1-gateway-failover.md are resolved.
+    replicas: 0
+    preferredNode: itl-w03
+    stateSecret: tailscale-b
+  # Secret must contain a Headscale preauth key (headscale preauthkeys
+  # create --user <id> --reusable --expiration <duration>) - this is a
+  # headless pod, can't do an interactive OIDC browser login like a real
+  # device does.
   authKeySecretRef:
     name: subnet-router-authkey
     key: authkey
-  # VPC-range van de eigen omgeving (plan 13-12, A6): dev 10.120.0.0/20, test 10.130.0.0/20,
-  # acc 10.140.0.0/20, prod 10.150.0.0/20. Pod- en Service-ranges staan niet in dit lijstje (O13).
-  # Elke route moet in Headscale worden goedgekeurd voordat clients hem gebruiken.
+  # Matches ITL.Wireguard's original allowedIPs design intent - the same
+  # four cluster-internal ranges plus the two extra VLANs and the LAN, see
+  # that chart's README for why each one is there. This is what actually
+  # makes "connect to network resources on the road" true, not just
+  # "reach the Headscale server."
   advertiseRoutes:
-    - "10.120.0.0/20"
-  # Op Talos-nodes vereist; op DOKS controleren of iptables-legacy werkt.
-  firewallMode: "nftables"
+    - "10.244.0.0/16"   # pods
+    - "10.97.0.0/16"    # services, incl. the apiserver ClusterIP
+    - "10.99.100.0/24"  # nodes - kubectl + Talos API
+    - "10.99.99.0/24"   # MetalLB vlan99 pool
+    - "10.99.1.0/24"
+    - "10.99.2.0/24"
+    - "192.168.1.0/24"  # LAN
+  # No PVC - state lives in a Kubernetes Secret (TS_KUBE_SECRET, this
+  # image's own default when it detects it's running in Kubernetes), not
+  # a volume. See the RBAC in templates/subnet-router.yaml.
   resources: {}

@@ -1,0 +1,20 @@
+apiVersion: v2
+name: itlusions-logging
+description: Pod log collection and storage with Grafana Alloy, Loki and Grafana.
+icon: https://itlusions.com/assets/img/icon-512.png
+type: application
+version: 0.1.0
+appVersion: "3.7.11"
+dependencies:
+  - name: loki
+    version: 22.8.0
+    repository: oci://ghcr.io/grafana-community/helm-charts
+    condition: loki.enabled
+  - name: alloy
+    version: 1.17.0
+    repository: oci://ghcr.io/grafana/helm-charts
+    condition: alloy.enabled
+  - name: grafana
+    version: 15.7.0
+    repository: oci://ghcr.io/grafana-community/helm-charts
+    condition: grafana.enabled

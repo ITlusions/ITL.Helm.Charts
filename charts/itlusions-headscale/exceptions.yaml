@@ -1,0 +1,27 @@
+# Documented exceptions for trivy misconfiguration findings in this chart.
+trivy:
+  misconfigurations:
+    - id: KSV-0009
+      statement: >-
+        The subnet router uses the host network to remove one NAT layer for WireGuard NAT traversal.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/71"
+    - id: KSV-0014
+      statement: >-
+        The containers run with a writable root filesystem, as deployed today. Making it read-only needs the write paths mounted as volumes and a test on the cluster. Follow-up.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/71"
+    - id: KSV-0118
+      statement: >-
+        The pods use the default security context, as deployed today. Setting one can break volume ownership or the tunnel, so it needs a test on the cluster. Follow-up.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/71"
+    - id: KSV-0119
+      statement: >-
+        The subnet router adds NET_RAW and NET_ADMIN for kernel-mode Tailscale. Whether NET_RAW can be dropped is untested. Follow-up.
+      owner: Niels Weistra
+      expires: "2027-03-31"
+      request: "https://github.com/ITlusions/ITL.Helm.Charts/pull/71"

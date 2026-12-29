@@ -1,0 +1,104 @@
+name: Forgejo backfill
+
+# ---------------------------------------------------------------------------
+# Manual: copies already released charts from ghcr.io to Forgejo. The same package is pushed, so nothing is
+# rebuilt and no version changes. FORGEJO_CHART_FORMAT selects oci (default), classic or both, as in Helm Publish.
+# ---------------------------------------------------------------------------
+on:
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: "Chart name as released (see the chart/<name>/v<version> tags), or all"
+        type: string
+        default: "all"
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    name: List released charts
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Latest released version of each chart
+        id: list
+        env:
+          CHART: ${{ inputs.chart }}
+        run: |
+          matrix=$(git tag -l 'chart/*' | sort -V \
+            | jq -Rnc --arg only "$CHART" '[inputs | split("/") | {name: .[1], version: (.[2] | ltrimstr("v"))}]
+                | group_by(.name) | map(last) | map(select($only == "all" or .name == $only))')
+          if [ "$matrix" = "[]" ]; then
+            echo "No released chart matches: $CHART" >&2
+            exit 1
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  copy:
+    name: ${{ matrix.chart.name }} ${{ matrix.chart.version }}
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        chart: ${{ fromJSON(needs.list.outputs.matrix) }}
+    permissions:
+      packages: read
+      id-token: write
+    env:
+      FORMAT: ${{ vars.FORGEJO_CHART_FORMAT || 'oci' }}
+      NAME: ${{ matrix.chart.name }}
+      VERSION: ${{ matrix.chart.version }}
+
+    steps:
+      - name: Reject an unknown chart format
+        if: env.FORMAT != 'oci' && env.FORMAT != 'classic' && env.FORMAT != 'both'
+        run: |
+          echo "Unknown FORGEJO_CHART_FORMAT: $FORMAT (use oci, classic or both)" >&2
+          exit 1
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: v4.3.2
+
+      - name: Download the released package from ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          mkdir -p dist
+          helm pull oci://ghcr.io/itlusions/"$NAME" --version "$VERSION" --destination dist/
+
+      - name: Log in to the Forgejo registry
+        if: env.FORMAT != 'classic'
+        uses: ITlusions/ITL.Github/actions/forgejo-oidc-login@latest
+        with:
+          audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
+
+      # A version that is already there is left alone.
+      - name: Push to the Forgejo OCI registry
+        if: env.FORMAT != 'classic'
+        run: |
+          if helm show chart oci://git.itlusions.com/itlusions/"$NAME" --version "$VERSION" >/dev/null 2>&1; then
+            echo "$NAME $VERSION is already in the Forgejo registry"
+          else
+            helm push "dist/$NAME-$VERSION.tgz" oci://git.itlusions.com/itlusions
+          fi
+
+      - name: Publish to the Forgejo Helm repository
+        if: env.FORMAT != 'oci'
+        uses: ITlusions/ITL.Github/actions/publish-helm-chart@latest
+        with:
+          chart-package: dist/${{ matrix.chart.name }}-${{ matrix.chart.version }}.tgz
+          namespace: ITlusions
+          audience: ${{ vars.FORGEJO_OIDC_AUDIENCE }}

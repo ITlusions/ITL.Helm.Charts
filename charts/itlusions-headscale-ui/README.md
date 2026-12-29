@@ -1,31 +1,28 @@
 # itlusions-headscale-ui
 
-Headplane, de beheer-webUI voor [itlusions-headscale](../itlusions-headscale/README.md).
+Headplane, the admin web UI for [itlusions-headscale](../itlusions-headscale/README.md).
 
-Volledige documentatie: [4.8 itlusions-headscale-ui](../../docs/4-beheer-en-toegang/4.8-itlusions-headscale-ui.md).
+Imported from [ITL.Headscale.UI](https://github.com/ITlusions/ITL.Headscale.UI), which has the background docs under `docs/`.
 
-## Installatie
+## Install
 
-```powershell
-helm upgrade --install itlusions-headscale-ui .\charts\itlusions-headscale-ui --namespace itlusions-headscale-ui --create-namespace --set adminAllowedCIDRs[0]=<cidr>
+```bash
+helm upgrade --install headplane charts/itlusions-headscale-ui --namespace itl-headscale-ui
 ```
 
-## Vereiste secrets
+The release name and namespace above are the ones in use on the ITL Talos cluster.
 
-- `headplane-oidc-secret` en `headplane-cookie-secret`: worden door de chart gegenereerd (`secrets.manage: true`).
-- `headplane-headscale-api-key`: zelf aanmaken met `headscale apikeys create`, nadat itlusions-headscale draait.
+## Required secrets
 
-## Belangrijkste waarden
+Create these by hand; the chart references them and does not generate them.
 
-| Waarde | Doel |
-|---|---|
-| `route.hostname` | Hostnaam van Headplane. |
-| `adminAllowedCIDRs` | Bron-CIDR's die toegang krijgen. Leeg blokkeert alles. |
-| `headscale.url`, `headscale.publicUrl` | Headscale-endpoints. |
+- `headplane-headscale-api-key` (key `api-key`)
+- `headplane-cookie-secret` (key `cookie-secret`)
+- `headplane-oidc-secret` (key `client-secret`)
 
-## Testen
+## Test
 
-```powershell
-helm lint .\charts\itlusions-headscale-ui
-helm template itlusions-headscale-ui .\charts\itlusions-headscale-ui --set adminAllowedCIDRs[0]=10.0.0.0/8
+```bash
+helm lint charts/itlusions-headscale-ui
+helm template headplane charts/itlusions-headscale-ui
 ```

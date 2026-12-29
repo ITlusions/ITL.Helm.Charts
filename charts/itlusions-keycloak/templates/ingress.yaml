@@ -1,6 +1,6 @@
 {{- if .Values.ingress.enabled -}}
-{{- $fullName := include "itl.keycloak.tenants.fullname" . -}}
-{{- $svcName := printf "%s-service" (include "itl.keycloak.tenants.crName" .) -}}
+{{- $fullName := include "itlusions-keycloak.fullname" . -}}
+{{- $svcName := printf "%s-service" (include "itlusions-keycloak.crName" .) -}}
 {{- $svcPort := 8543 -}}
 {{- if and .Values.ingress.className (not (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion)) }}
   {{- if not (hasKey .Values.ingress.annotations "kubernetes.io/ingress.class") }}
@@ -18,7 +18,7 @@ kind: Ingress
 metadata:
   name: {{ $fullName }}
   labels:
-    {{- include "itl.keycloak.tenants.labels" . | nindent 4 }}
+    {{- include "itlusions-keycloak.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -33,7 +33,7 @@ spec:
         {{- range .Values.ingress.hosts }}
         - {{ .host | quote }}
         {{- end }}
-      secretName: {{ printf "%s-tls" (include "itl.keycloak.tenants.crName" .) }}
+      secretName: {{ printf "%s-tls" (include "itlusions-keycloak.crName" .) }}
   {{- end }}
   rules:
     {{- range .Values.ingress.hosts }}
