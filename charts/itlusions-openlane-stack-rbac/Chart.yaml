@@ -1,0 +1,7 @@
+apiVersion: v2
+name: itlusions-openlane-stack-rbac
+description: >-
+  Least-privilege RBAC voor het deployen van itlusions-openlane-stack. Apply één keer met een
+  beheerder. De CI-pipeline gebruikt daarna alleen de ServiceAccount, niet cluster-admin.
+type: application
+version: 0.1.0

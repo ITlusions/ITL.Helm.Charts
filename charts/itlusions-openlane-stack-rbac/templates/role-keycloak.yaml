@@ -1,0 +1,23 @@
+# Rechten in de Keycloak-namespace, beperkt tot de ene client en het ene secret van deze stack.
+# create en list kunnen niet op naam beperkt worden: de deployer kan daarom wel andere
+# KeycloakOIDCClients aanmaken, maar niet wijzigen of verwijderen.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.deployer.name }}-keycloak
+  namespace: {{ .Values.deployer.keycloakNamespace }}
+rules:
+  - apiGroups: ["k8s.keycloak.org"]
+    resources: ["keycloakoidcclients"]
+    verbs: ["create", "list", "watch"]
+  - apiGroups: ["k8s.keycloak.org"]
+    resources: ["keycloakoidcclients"]
+    resourceNames: ["{{ .Values.deployer.keycloakClientName }}"]
+    verbs: ["get", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "list"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["{{ .Values.deployer.keycloakSecretName }}"]
+    verbs: ["get", "update", "patch", "delete"]

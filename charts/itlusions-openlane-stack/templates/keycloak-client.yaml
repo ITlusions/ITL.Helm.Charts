@@ -1,0 +1,23 @@
+# Keycloak-client met service account voor de client-credentials-aanroep van Openlane naar OpenFGA.
+# Dezelfde opzet als de forgejo-CI-clients in itl-keycloak (loginFlows SERVICE_ACCOUNT).
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  name: {{ .Values.keycloak.clientId }}
+  namespace: {{ .Values.keycloak.namespace }}
+  labels:
+    app.kubernetes.io/part-of: itlusions-openlane-stack
+spec:
+  keycloakCRName: {{ .Values.keycloak.keycloakCRName }}
+  realm: {{ .Values.keycloak.realm }}
+  client:
+    enabled: true
+    displayName: "Openlane naar OpenFGA"
+    description: "Service account voor Openlane om OpenFGA aan te roepen (client credentials)"
+    auth:
+      method: client-secret
+      secretRef:
+        name: {{ .Values.keycloak.secretName }}
+        key: {{ .Values.keycloak.secretKey }}
+    loginFlows:
+      - SERVICE_ACCOUNT

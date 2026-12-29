@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "itlusions-openlane.name" . }}
+  labels:
+    {{- include "itlusions-openlane.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "itlusions-openlane.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "itlusions-openlane.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "itlusions-openlane.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: openlane
+          image: {{ include "itlusions-openlane.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            - name: CORE_SERVER_LISTEN
+              value: {{ printf ":%d" (int .Values.server.httpPort) | quote }}
+            - name: CORE_SERVER_METRICSPORT
+              value: {{ printf ":%d" (int .Values.server.metricsPort) | quote }}
+            - name: CORE_SESSIONS_DOMAIN
+              value: {{ .Values.server.domain | quote }}
+            - name: CORE_REDIS_ADDRESS
+              value: {{ include "itlusions-openlane.redisAddress" . | quote }}
+            - name: CORE_AUTHZ_HOSTURL
+              value: {{ .Values.authz.hostUrl | quote }}
+            - name: CORE_AUTHZ_CREATENEWMODEL
+              value: {{ .Values.authz.createNewModel | quote }}
+            {{- if .Values.database.cnpg.enabled }}
+            # Gebruikersnaam en wachtwoord van het CNPG-app-secret. Kubernetes vult $(PGUSER) en
+            # $(PGPASSWORD) in de volgende env-waarden in, zodat geen URI met wachtwoord hoeft te
+            # worden opgeslagen. CNPG-wachtwoorden zijn alfanumeriek, dus URL-encoding is niet nodig.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-app" (include "itlusions-openlane.dbName" .) }}
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-app" (include "itlusions-openlane.dbName" .) }}
+                  key: password
+            - name: CORE_DB_PRIMARYDBSOURCE
+              value: {{ printf "postgres://$(PGUSER):$(PGPASSWORD)@%s-rw:5432/%s?sslmode=require" (include "itlusions-openlane.dbName" .) .Values.database.cnpg.database | quote }}
+            - name: CORE_JOBQUEUE_CONNECTIONURI
+              value: {{ printf "postgres://$(PGUSER):$(PGPASSWORD)@%s-rw:5432/%s?sslmode=require" (include "itlusions-openlane.dbName" .) .Values.database.cnpg.jobsDatabase | quote }}
+            {{- end }}
+            - name: CORE_AUTHZ_CREDENTIALS_CLIENTID
+              value: {{ required "authz.credentials.clientId is verplicht" .Values.authz.credentials.clientId | quote }}
+            - name: CORE_AUTHZ_CREDENTIALS_AUDIENCE
+              value: {{ required "authz.credentials.audience is verplicht" .Values.authz.credentials.audience | quote }}
+            - name: CORE_AUTHZ_CREDENTIALS_ISSUER
+              value: {{ .Values.authz.credentials.issuer | quote }}
+            - name: CORE_AUTHZ_CREDENTIALS_CLIENTSECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "authz.clientSecretRef.name is verplicht" .Values.authz.clientSecretRef.name }}
+                  key: {{ .Values.authz.clientSecretRef.key }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.httpPort }}
+            - name: metrics
+              containerPort: {{ .Values.server.metricsPort }}
+          # De upstream-healthpad is niet bevestigd, daarom een TCP-check op de API-poort.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

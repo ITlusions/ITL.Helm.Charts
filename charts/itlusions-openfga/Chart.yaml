@@ -1,0 +1,11 @@
+apiVersion: v2
+name: itlusions-openfga
+
+icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+description: >-
+  OpenFGA-autorisatieserver voor relatiegebaseerde toegang per object (Zanzibar-model).
+  Gebruikt PostgreSQL als datastore en valideert Keycloak-tokens via OIDC. Het
+  autorisatiemodel wordt los van deze chart beheerd.
+type: application
+version: 0.1.0
+appVersion: "1.23.1"

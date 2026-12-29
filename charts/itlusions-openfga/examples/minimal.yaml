@@ -1,0 +1,12 @@
+# Minimal values for a deployment against the itlusions Keycloak realm.
+# The secret openfga-datastore must exist in the release namespace with key `uri`
+# (a PostgreSQL connection string). The chart does not create it.
+authn:
+  oidcIssuer: "https://sts.itlusions.com/realms/itlusions"
+  oidcAudience: "openfga"
+
+datastore:
+  engine: postgres
+  uriSecretRef:
+    name: openfga-datastore
+    key: uri

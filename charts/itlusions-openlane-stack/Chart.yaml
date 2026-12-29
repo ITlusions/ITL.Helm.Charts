@@ -1,0 +1,19 @@
+apiVersion: v2
+name: itlusions-openlane-stack
+
+icon: https://raw.githubusercontent.com/ITlusions/spotinfo-helm-charts/main/docs/assets/spotinfo-logo-wo.svg
+description: >-
+  Umbrella voor Openlane en OpenFGA. Maakt de OpenFGA-clientcredential aan, registreert de
+  Keycloak-client via de operator, en deployt beide services met de juiste verbinding.
+type: application
+version: 0.1.0
+appVersion: "v2.21.0"
+dependencies:
+  - name: itlusions-openfga
+    version: 0.1.0
+    repository: file://../itlusions-openfga
+    alias: openfga
+  - name: itlusions-openlane
+    version: 0.1.0
+    repository: file://../itlusions-openlane
+    alias: openlane

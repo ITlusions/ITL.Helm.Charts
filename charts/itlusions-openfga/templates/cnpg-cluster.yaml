@@ -1,0 +1,26 @@
+{{- if .Values.database.cnpg.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "itlusions-openfga.dbName" . }}
+  labels:
+    {{- include "itlusions-openfga.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.database.cnpg.instances }}
+  imageName: {{ .Values.database.cnpg.imageName | quote }}
+  enableSuperuserAccess: false
+  enablePDB: true
+  bootstrap:
+    initdb:
+      database: {{ .Values.database.cnpg.database }}
+      owner: {{ .Values.database.cnpg.owner }}
+      encoding: UTF8
+      localeCType: C
+      localeCollate: C
+  storage:
+    size: {{ .Values.database.cnpg.storage.size }}
+    storageClass: {{ .Values.database.cnpg.storage.storageClass }}
+    resizeInUseVolumes: true
+  primaryUpdateMethod: restart
+  primaryUpdateStrategy: unsupervised
+{{- end }}
