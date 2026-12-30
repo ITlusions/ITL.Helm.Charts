@@ -1,2 +1,3 @@
 values-files:
   - charts/itlusions-hermes/ci/no-spire-crds-values.yaml
+  - charts/itlusions-hermes/ci/webapp-values.yaml

@@ -48,10 +48,41 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
-{{- define "itlusions-hermes.publicUrl" -}}
-{{- if .Values.dashboard.publicUrl -}}
-{{- .Values.dashboard.publicUrl -}}
+{{/* Self-hosted OIDC sign-in settings, as env entries. */}}
+{{- define "itlusions-hermes.oidcEnv" -}}
+{{- if .Values.auth.oidc.issuer }}
+- name: HERMES_DASHBOARD_OIDC_ISSUER
+  value: {{ .Values.auth.oidc.issuer | quote }}
+{{- with .Values.auth.oidc.clientId }}
+- name: HERMES_DASHBOARD_OIDC_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.auth.oidc.scopes }}
+- name: HERMES_DASHBOARD_OIDC_SCOPES
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "itlusions-hermes.webappPublicUrl" -}}
+{{- if .Values.webapp.publicUrl -}}
+{{- .Values.webapp.publicUrl -}}
 {{- else if and .Values.ingress.enabled .Values.ingress.host -}}
 {{- printf "https://%s" .Values.ingress.host -}}
 {{- end -}}
+{{- end }}
+
+{{- define "itlusions-hermes.validateWebapp" -}}
+{{- /* Old release values would otherwise drop the web UI and its ingress without a word. */}}
+{{- if (.Values.dashboard).enabled }}
+{{- fail "dashboard.enabled was removed in 0.2.0: use webapp.enabled" }}
+{{- end }}
+{{- if .Values.webapp.enabled }}
+{{- if not (or (and .Values.auth.oidc.issuer .Values.auth.oidc.clientId) .Values.auth.existingSecret) }}
+{{- fail "webapp.enabled needs a sign-in: set auth.oidc.issuer and auth.oidc.clientId, or auth.existingSecret" }}
+{{- end }}
+{{- if not (include "itlusions-hermes.webappPublicUrl" .) }}
+{{- fail "webapp.enabled needs webapp.publicUrl, or ingress.enabled with ingress.host" }}
+{{- end }}
+{{- end }}
 {{- end }}

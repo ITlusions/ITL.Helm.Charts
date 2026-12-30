@@ -1,3 +1,4 @@
+{{- include "itlusions-hermes.validateWebapp" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -97,7 +98,8 @@ spec:
               readOnly: true
         {{- end }}
         {{- end }}
-        # The gateway must not serve a web UI: that is the dashboard Deployment's job.
+        # The gateway serves the Webapp only with webapp.enabled. The setting stays on the volume,
+        # so it is written on every start, also when off.
         - name: config
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -105,7 +107,15 @@ spec:
           args:
             - |
               [ -f "$HERMES_HOME/config.yaml" ] || cp /opt/hermes/cli-config.yaml.example "$HERMES_HOME/config.yaml"
+              {{- if .Values.webapp.enabled }}
+              hermes config set webapp.host 0.0.0.0
+              hermes config set webapp.port {{ .Values.webapp.port }}
+              hermes config set webapp.public_url {{ include "itlusions-hermes.webappPublicUrl" . | squote }}
+              hermes config set dashboard.trusted_proxies {{ .Values.webapp.trustedProxies | default list | toJson | squote }}
+              hermes config set webapp.enabled true
+              {{- else }}
               hermes config set webapp.enabled false
+              {{- end }}
               {{- with .Values.anthropicFederation }}
               {{- if .enabled }}
               # The api_key is a placeholder: the proxy replaces it with the federated token.
@@ -138,7 +148,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
           # Ready once the supervised gateway reports itself running: on a first start that is
-          # well after the container starts.
+          # well after the container starts. The Webapp is checked too, because the gateway
+          # stays "running" when the Webapp refuses to start.
           readinessProbe:
             exec:
               command:
@@ -147,19 +158,41 @@ spec:
                 - |
                   f=/opt/data/gateway_state.json
                   pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$f")
-                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ]
+                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ] || exit 1
+                  {{- if .Values.webapp.enabled }}
+                  curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{{ .Values.webapp.port }}/api/status
+                  {{- end }}
             periodSeconds: 10
             timeoutSeconds: 5
           # With federation only the proxy needs the token, so the agent does not get it.
-          {{- if and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
+          {{- $spiffeToken := and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
+          {{- if or $spiffeToken (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
           env:
+            {{- if $spiffeToken }}
             - name: SPIFFE_JWT_SVID_FILE
               value: /spiffe/jwt_svid.token
+            {{- end }}
+            {{- if .Values.webapp.enabled }}
+            {{- include "itlusions-hermes.oidcEnv" . | trim | nindent 12 }}
+            {{- end }}
           {{- end }}
-          {{- with .Values.existingSecret }}
+          {{- $authSecret := ternary .Values.auth.existingSecret "" .Values.webapp.enabled }}
+          {{- if or .Values.existingSecret $authSecret }}
           envFrom:
+            {{- with .Values.existingSecret }}
             - secretRef:
                 name: {{ . }}
+            {{- end }}
+            {{- with $authSecret }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.webapp.enabled }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.webapp.port }}
+              protocol: TCP
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

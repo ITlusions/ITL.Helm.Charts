@@ -57,7 +57,7 @@
 <polyline points="250,300 250,380 610,380 610,418" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
 <text x="430" y="371" font-size="12" fill="#495057" text-anchor="middle">exchange (not configured by the chart, not tested)</text>
 <polyline points="750,465 808,465" fill="none" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ag)"/>
-<text x="20" y="552" font-size="13" fill="#212529" text-anchor="start">Dashboard pod: no SPIFFE volume, no token.</text>
+<text x="20" y="552" font-size="13" fill="#212529" text-anchor="start">The web UI is part of the hermes process and sees what it sees.</text>
 <rect x="20" y="580" width="34" height="18" rx="6" fill="#ffffff" stroke="#495057" stroke-width="1.5"/>
 <text x="62" y="594" font-size="12" fill="#212529" text-anchor="start">solid = built by the chart, or a cluster prerequisite</text>
 <rect x="400" y="580" width="34" height="18" rx="6" fill="#ffffff" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>

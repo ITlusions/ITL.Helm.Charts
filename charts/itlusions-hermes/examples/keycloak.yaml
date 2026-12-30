@@ -1,8 +1,11 @@
-# Dashboard behind Keycloak (self-hosted OIDC). The Keycloak client must be a public
+# Webapp behind Keycloak (self-hosted OIDC). The Keycloak client must be a public
 # client with PKCE S256 and the redirect URI https://<ingress.host>/auth/callback.
 # Replace the placeholders with the release's real values.
-dashboard:
+webapp:
   enabled: true
+  # The pod CIDR of your ingress controller.
+  trustedProxies:
+    - "<ingress-pod-cidr>"
 
 auth:
   oidc:
