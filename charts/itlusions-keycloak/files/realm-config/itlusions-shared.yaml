@@ -587,6 +587,10 @@ clients:
     webOrigins:
       - "https://s3-admin.itlusions.com"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - seaweedfs-roles
@@ -612,6 +616,10 @@ clients:
     webOrigins:
       - "https://grafana.itlusions.com"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - grafana-roles
@@ -648,7 +656,7 @@ clients:
     # the config job reads from the argocd-oidc-secret Secret that the Argo CD chart creates.
     publicClient: false
     clientAuthenticatorType: client-secret
-    secret: ${ARGOCD_CLIENT_SECRET}
+    secret: $(env:ARGOCD_CLIENT_SECRET)
     standardFlowEnabled: true
     implicitFlowEnabled: false
     directAccessGrantsEnabled: false
@@ -659,6 +667,10 @@ clients:
     webOrigins:
       - "https://argocd.itlusions.nl"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -677,6 +689,10 @@ clients:
     redirectUris:
       - "http://localhost:8085/auth/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -699,6 +715,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -718,6 +738,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -737,6 +761,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -756,6 +784,10 @@ clients:
     redirectUris:
       - "http://127.0.0.1:8250/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - seaweedfs-s3-roles
