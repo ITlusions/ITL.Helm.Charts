@@ -1,0 +1,36 @@
+# An agent with a profile from a private git repository, provider plugins and Claude Code.
+# Replace every <placeholder>. Create the Secrets first; the chart creates none:
+#   kubectl -n <namespace> create secret generic <profile-token-secret> --from-file=token=<file-with-token>
+# Then sign in by hand with the commands that `helm install` prints.
+profile:
+  enabled: true
+  name: developer
+  source:
+    repository: "https://github.com/<org>/<profile-repository>.git"
+    path: profiles/developer
+    ref: "<commit-sha>"
+    existingSecret: "<profile-token-secret>"
+  # The commits the catalog of image v1.1.2 pins. Change them together with image.tag.
+  plugins:
+    - name: claude-subscription-directsdk
+      ref: 8fc7b928c80c1401b52ff7b0228e80e0437b05c0
+    - name: github-copilot
+      ref: 49f0c0fa124107ab6e672dfe187ddd669f648bd6
+  enablePlugins:
+    - security-guidance
+
+tools:
+  claudeCode:
+    enabled: true
+    version: "2.1.358"
+
+# Claude Code processes are large.
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+persistence:
+  storageClass: ""

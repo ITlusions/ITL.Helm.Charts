@@ -37,6 +37,8 @@ between the internet and the agent. There is no separate, lower-privileged web p
 | `anthropicFederation.enabled` | `false` | Call Claude with the SPIFFE identity, without an API key. See [2.4](docs/2-configuration/2.4-claude-without-api-key.md). |
 | `anthropicFederation.federationRuleId`, `.organizationId`, `.serviceAccountId`, `.workspaceId` | `""` | IDs from the Claude Console. |
 | `anthropicFederation.model` | `claude-sonnet-5-6` | Model Hermes uses. |
+| `profile.enabled` | `false` | Agent profile from a git repository, with plugins. See [2.5](docs/2-configuration/2.5-profile-and-claude-code.md). |
+| `tools.claudeCode.enabled` | `false` | Install Claude Code on the data volume, at `tools.claudeCode.version`. |
 | `networkPolicy.enabled` | `true` | Restrict incoming traffic. |
 | `networkPolicy.ingressFrom` | `[]` | Peers allowed to reach the web UI. Required with the ingress. |
 

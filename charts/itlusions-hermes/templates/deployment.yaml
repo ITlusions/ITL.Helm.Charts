@@ -1,4 +1,6 @@
 {{- include "itlusions-hermes.validateWebapp" . }}
+{{- include "itlusions-hermes.validateBootstrap" . }}
+{{- $bootstrap := include "itlusions-hermes.bootstrap" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,9 +20,14 @@ spec:
       labels:
         {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: gateway
-      {{- if .Values.anthropicFederation.enabled }}
+      {{- if or .Values.anthropicFederation.enabled $bootstrap }}
       annotations:
+        {{- if .Values.anthropicFederation.enabled }}
         checksum/anthropic-proxy: {{ .Files.Get "files/anthropic-proxy.py" | sha256sum }}
+        {{- end }}
+        {{- if $bootstrap }}
+        checksum/bootstrap: {{ .Files.Get "files/bootstrap.sh" | sha256sum }}
+        {{- end }}
       {{- end }}
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
@@ -212,6 +219,86 @@ spec:
               mountPath: /gh-config
             {{- end }}
         {{- end }}
+        {{- if $bootstrap }}
+        # Adds the profile, its plugins and Claude Code to the data volume when they are missing.
+        # It always exits 0, so a failed download does not stop the agent; its log has the warnings.
+        - name: bootstrap
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "/etc/bootstrap/bootstrap.sh"]
+          env:
+            - name: HERMES_HOME
+              value: /opt/data
+            - name: HOME
+              value: /tmp
+            {{- with .Values.profile }}
+            {{- if .enabled }}
+            - name: PROFILE_NAME
+              value: {{ .name | quote }}
+            - name: PROFILE_REPOSITORY
+              value: {{ .source.repository | quote }}
+            - name: PROFILE_PATH
+              value: {{ .source.path | default "." | quote }}
+            - name: PROFILE_REF
+              value: {{ .source.ref | quote }}
+            {{- if .source.existingSecret }}
+            # Optional: a missing Secret makes the download fail, not the pod.
+            - name: PROFILE_GIT_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .source.existingSecret }}
+                  key: {{ .source.secretKey }}
+                  optional: true
+            {{- end }}
+            {{- if .source.caConfigMap }}
+            - name: GIT_SSL_CAINFO
+              value: /etc/bootstrap-ca/ca.crt
+            {{- end }}
+            {{- with .plugins }}
+            - name: PROFILE_PLUGINS
+              value: |-
+                {{- range . }}
+                {{ .name }} {{ .ref }}
+                {{- end }}
+            {{- end }}
+            {{- with .enablePlugins }}
+            - name: PROFILE_ENABLE_PLUGINS
+              value: {{ join "\n" . | quote }}
+            {{- end }}
+            {{- if $.Values.anthropicFederation.enabled }}
+            - name: FEDERATION_URL
+              value: "http://127.0.0.1:{{ $.Values.anthropicFederation.port }}"
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.tools.claudeCode.enabled }}
+            - name: CLAUDE_CODE_VERSION
+              value: {{ .Values.tools.claudeCode.version | quote }}
+            {{- end }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.bootstrap.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+            - name: bootstrap
+              mountPath: /etc/bootstrap
+              readOnly: true
+            {{- if and .Values.profile.enabled .Values.profile.source.caConfigMap }}
+            - name: bootstrap-ca
+              mountPath: /etc/bootstrap-ca
+              readOnly: true
+            {{- end }}
+        {{- end }}
       containers:
         - name: hermes
           image: {{ include "itlusions-hermes.image" . }}
@@ -237,8 +324,13 @@ spec:
           # With federation only the proxy needs the token, so the agent does not get it.
           {{- $spiffeToken := and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
           {{- $ghConfig := and .Values.tools.gh.enabled .Values.tools.gh.existingSecret }}
-          {{- if or $spiffeToken $ghConfig (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
+          {{- if or $spiffeToken $ghConfig .Values.tools.claudeCode.enabled (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
           env:
+            {{- if .Values.tools.claudeCode.enabled }}
+            # Keeps the pinned version: the Claude provider plugin would otherwise update it.
+            - name: DISABLE_AUTOUPDATER
+              value: "1"
+            {{- end }}
             {{- if $ghConfig }}
             # Hermes removes GH_TOKEN from the agent's shell, but keeps GH_CONFIG_DIR.
             - name: GH_CONFIG_DIR
@@ -323,6 +415,16 @@ spec:
         - name: anthropic-proxy
           configMap:
             name: {{ include "itlusions-hermes.fullname" . }}-anthropic-proxy
+        {{- end }}
+        {{- if $bootstrap }}
+        - name: bootstrap
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-bootstrap
+        {{- if and .Values.profile.enabled .Values.profile.source.caConfigMap }}
+        - name: bootstrap-ca
+          configMap:
+            name: {{ .Values.profile.source.caConfigMap }}
+        {{- end }}
         {{- end }}
         - name: tmp
           emptyDir: {}
