@@ -102,6 +102,8 @@ Steps, in order:
 3. **`write-identity-secrets`** (kubectl image) - applies (create-or-update) whichever Secrets step 2 produced.
 4. **`apply-realm-config`** ([`keycloak-config-cli`](https://github.com/adorsys/keycloak-config-cli)) - applies `files/realm-config/itlusions-shared.yaml` idempotently: the `vpn-users`/`platform-admins`/`auditors` groups from [`ITL.K8s`'s persona doc](https://github.com/ITlusions/ITL.K8s/blob/main/docs/3-authentication/3.4-personas-and-roles.md), a `headplane-role` client scope, and (added 2026-10-30 for `ITL.Identity.Spire` Phase 2) the `spire-trust` identity provider plus the `svid-toggle-demo-workload-exchange` client that exchanges a SPIRE JWT-SVID for a Keycloak access token via RFC 7523 JWT Authorization Grant - see [`ITL.Identity.Spire/docs/1-operations/1.4-keycloak-token-exchange.md`](https://github.com/ITlusions/ITL.Identity.Spire/blob/main/docs/1-operations/1.4-keycloak-token-exchange.md) for why that grant type, not `token-exchange`, is the real mechanism on this Keycloak version, and for the one credential-handling step still pending a human to finish live verification.
 
+The file also defines the `hermes` client, the role `hermes.access`, the group `/hermes/access` and a login flow for that client only. See the [config Job guide](docs/2-chart/2.4-config-job.md#hermes-dashboard-client).
+
 **Deliberately out of scope**: per-app OIDC clients (headscale, headplane, itl-website, ...). Those stay owned by each app's own chart via its own `KeycloakOIDCClient` CR - this Job never gets RBAC into any namespace but its own.
 
 ### Recovering admin access

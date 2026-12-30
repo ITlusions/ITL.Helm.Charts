@@ -90,6 +90,13 @@ groups:
       - name: viewer
         realmRoles:
           - itl-grafana-viewer
+  # Hermes Agent dashboard. Every member acts as the single Hermes owner. No members are
+  # declared here: membership is managed by hand in the admin console.
+  - name: hermes
+    subGroups:
+      - name: access
+        realmRoles:
+          - hermes.access
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -209,6 +216,9 @@ identityProviderMappers:
 # client that actually performs the exchange on the demo's behalf.
 roles:
   realm:
+    # Permission to sign in to the Hermes Agent dashboard. Checked by the "hermes browser" flow.
+    - name: hermes.access
+      description: Sign in to the Hermes Agent dashboard
     # Access to the SeaweedFS admin UI, checked by oauth2-proxy in the seaweedfs_roles claim.
     - name: itl-seaweedfs-admin
       description: SeaweedFS administrator
@@ -396,7 +406,86 @@ clientScopes:
           id.token.claim: "false"
           access.token.claim: "true"
 
+# Browser login for the hermes client only, bound through its authenticationFlowBindingOverrides.
+# Hermes does not check roles, so Keycloak refuses other users here. There is no cookie step on
+# purpose: an existing SSO session must not skip the password, the role check or the passkey.
+# The job sets IMPORT_MANAGED_AUTHENTICATION_FLOW=no-delete, so other flows in the realm are kept.
+authenticationFlows:
+  - alias: hermes browser
+    description: "Hermes dashboard: password, role hermes.access, passkey"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-username-password-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      # The role check runs before the passkey step, so a refused user cannot enrol a passkey.
+      - flowAlias: hermes require role
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 20
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 30
+  - alias: hermes require role
+    description: Deny users without the role hermes.access
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: hermes-without-access-role
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: deny-access-authenticator
+        authenticatorConfig: hermes-deny-access
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+
+authenticatorConfig:
+  - alias: hermes-without-access-role
+    config:
+      condUserRole: hermes.access
+      negate: "true"
+  - alias: hermes-deny-access
+    config:
+      denyErrorMessage: "You do not have access to Hermes."
+
 clients:
+  # Hermes Agent dashboard. Public client with PKCE; full scope off; no offline_access, so no
+  # token outlives the client session (30 minutes idle, 8 hours maximum).
+  - clientId: hermes
+    name: "Hermes Agent dashboard"
+    description: "Hermes dashboard login. Only users with realm role hermes.access, with a passkey."
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      resource-id: "8d0f4c2e-6b7a-4f1d-9c3e-2a5b7d9e1f04"
+      access.token.lifespan: "300"
+      client.session.idle.timeout: "1800"
+      client.session.max.lifespan: "28800"
+    redirectUris:
+      - "https://hermes.itlusions.com/auth/callback"
+    defaultClientScopes:
+      - basic
+      - profile
+      - email
+    optionalClientScopes: []
+    authenticationFlowBindingOverrides:
+      browser: hermes browser
+
   # oauth2-proxy in front of the SeaweedFS admin UI. No secret here: Keycloak generates it.
   # Copy it by hand into the Secret that the SeaweedFS release reads. Do not add a ${...}
   # placeholder: the config job does not enable variable substitution.

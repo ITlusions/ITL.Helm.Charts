@@ -223,6 +223,10 @@ spec:
               value: "no-delete"
             - name: IMPORT_MANAGED_CLIENT_SCOPE
               value: "no-delete"
+            # The realm file declares only the Hermes flows. Without this, keycloak-config-cli
+            # would delete every other custom authentication flow in the realm.
+            - name: IMPORT_MANAGED_AUTHENTICATION_FLOW
+              value: "no-delete"
           volumeMounts:
             - name: realm-config
               mountPath: /config
