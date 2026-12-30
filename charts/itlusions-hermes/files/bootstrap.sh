@@ -31,7 +31,7 @@ fetch_source() (
     export GIT_CONFIG_COUNT=2
     export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
     export GIT_CONFIG_KEY_1="credential.$host.helper"
-    export GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$PROFILE_GIT_AUTH"; }; f'
+    export GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; printf "%s=%s\n" username x-access-token password "$PROFILE_GIT_AUTH"; }; f'
   fi
   git init -q "$work/repo"
   git -C "$work/repo" remote add origin "$PROFILE_REPOSITORY"
