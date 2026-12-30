@@ -48,14 +48,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
-{{- define "itlusions-hermes.publicUrl" -}}
-{{- if .Values.dashboard.publicUrl -}}
-{{- .Values.dashboard.publicUrl -}}
-{{- else if and .Values.ingress.enabled .Values.ingress.host -}}
-{{- printf "https://%s" .Values.ingress.host -}}
-{{- end -}}
-{{- end }}
-
 {{/* Self-hosted OIDC sign-in settings, as env entries. */}}
 {{- define "itlusions-hermes.oidcEnv" -}}
 {{- if .Values.auth.oidc.issuer }}
@@ -81,10 +73,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{- define "itlusions-hermes.validateWebapp" -}}
-{{- if .Values.webapp.enabled }}
-{{- if .Values.dashboard.enabled }}
-{{- fail "webapp.enabled and dashboard.enabled cannot both be true: pick one web UI" }}
+{{- /* Old release values would otherwise drop the web UI and its ingress without a word. */}}
+{{- if (.Values.dashboard).enabled }}
+{{- fail "dashboard.enabled was removed in 0.2.0: use webapp.enabled" }}
 {{- end }}
+{{- if .Values.webapp.enabled }}
 {{- if not (or (and .Values.auth.oidc.issuer .Values.auth.oidc.clientId) .Values.auth.existingSecret) }}
 {{- fail "webapp.enabled needs a sign-in: set auth.oidc.issuer and auth.oidc.clientId, or auth.existingSecret" }}
 {{- end }}

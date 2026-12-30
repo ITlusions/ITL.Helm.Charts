@@ -10,3 +10,11 @@ auth:
   oidc:
     issuer: https://keycloak.example.com/realms/example
     clientId: example
+ingress:
+  enabled: true
+  host: hermes.example.com
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: example

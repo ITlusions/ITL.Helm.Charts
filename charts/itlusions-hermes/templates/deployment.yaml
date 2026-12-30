@@ -148,7 +148,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
           # Ready once the supervised gateway reports itself running: on a first start that is
-          # well after the container starts.
+          # well after the container starts. The Webapp is checked too, because the gateway
+          # stays "running" when the Webapp refuses to start.
           readinessProbe:
             exec:
               command:
@@ -157,7 +158,10 @@ spec:
                 - |
                   f=/opt/data/gateway_state.json
                   pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$f")
-                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ]
+                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ] || exit 1
+                  {{- if .Values.webapp.enabled }}
+                  curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{{ .Values.webapp.port }}/api/status
+                  {{- end }}
             periodSeconds: 10
             timeoutSeconds: 5
           # With federation only the proxy needs the token, so the agent does not get it.

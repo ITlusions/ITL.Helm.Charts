@@ -1,7 +1,7 @@
 apiVersion: v2
 name: itlusions-hermes
 description: >-
-  Hermes Agent gateway, with an optional dashboard (port 9119) in a separate pod. State is
+  Hermes Agent gateway, with an optional web UI (port 9119) served by the same pod. State is
   kept on a PersistentVolumeClaim.
 icon: https://itlusions.com/assets/img/icon-512.png
 type: application

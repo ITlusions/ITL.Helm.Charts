@@ -8,24 +8,8 @@ image:
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
 # with a Recreate strategy.
 
-# The web UI, in its own Deployment, separate from the gateway. Off by default: it refuses
-# to start without a sign-in provider, so set `auth` first.
-# Upstream has deprecated `hermes dashboard`; check this before moving to a newer image.
-dashboard:
-  enabled: false
-  port: 9119
-  # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
-  # ingress is enabled, otherwise unset.
-  publicUrl: ""
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      memory: 1Gi
-
-# The newer web UI, served by the gateway itself. It shares a pod with the agent, its data and
-# its keys. Needs a sign-in (`auth`) and cannot be combined with `dashboard.enabled`.
+# The web UI (Webapp), served by the gateway itself. It shares a pod with the agent, its data and
+# its keys. Off by default: it needs a sign-in, so set `auth` first.
 webapp:
   enabled: false
   port: 9119
@@ -43,8 +27,8 @@ auth:
     issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
     clientId: ""
     scopes: "openid profile email"
-  # Secret for the web UI's pod only (the gateway pod with webapp.enabled). For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
-  # _PASSWORD and _SECRET. The chart does not create it.
+  # Secret added to the gateway pod with webapp.enabled. For password sign-in:
+  # HERMES_DASHBOARD_BASIC_AUTH_USERNAME, _PASSWORD and _SECRET. The chart does not create it.
   existingSecret: ""
 
 # SPIFFE workload identity for the gateway pod. Needs SPIRE, its CRDs and the SPIFFE CSI
@@ -74,7 +58,7 @@ spiffe:
 
 # Call Claude without an API key: a proxy sidecar in the gateway pod exchanges the SPIFFE token
 # for a short-lived Anthropic token (Workload Identity Federation). Needs spiffe.enabled and
-# spiffe.audience=https://api.anthropic.com. The dashboard pod has no identity and cannot use it.
+# spiffe.audience=https://api.anthropic.com.
 # The IDs come from the Claude Console; they are identifiers, not secrets.
 # A federation rule matches one identity (trust domain, namespace and ServiceAccount). See
 # examples/anthropic-federation.yaml.
@@ -94,14 +78,14 @@ anthropicFederation:
     limits:
       memory: 256Mi
 
-# Secret with environment variables for both pods (model and platform API keys).
+# Secret with environment variables for the gateway pod (model and platform API keys).
 existingSecret: ""
 
-# Blocks all incoming traffic, except from ingressFrom to the dashboard. Needs a CNI that
+# Blocks all incoming traffic, except from ingressFrom to the Webapp. Needs a CNI that
 # enforces NetworkPolicy.
 networkPolicy:
   enabled: true
-  # NetworkPolicy peers allowed to reach the dashboard, e.g. your ingress controller:
+  # NetworkPolicy peers allowed to reach the Webapp, e.g. your ingress controller:
   # - namespaceSelector:
   #     matchLabels:
   #       kubernetes.io/metadata.name: <ingress-namespace>
