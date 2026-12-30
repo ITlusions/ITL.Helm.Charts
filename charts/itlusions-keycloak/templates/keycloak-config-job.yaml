@@ -227,6 +227,19 @@ spec:
             # would delete every other custom authentication flow in the realm.
             - name: IMPORT_MANAGED_AUTHENTICATION_FLOW
               value: "no-delete"
+            # Keep role mappings that the realm file does not list, such as those of account-console.
+            - name: IMPORT_MANAGED_CLIENT_SCOPE_MAPPING
+              value: "no-delete"
+            - name: IMPORT_MANAGED_SCOPE_MAPPING
+              value: "no-delete"
+            # Fills $(env:...) in the realm file. Without it the placeholder itself is stored.
+            - name: IMPORT_VARSUBSTITUTION_ENABLED
+              value: "true"
+            - name: ARGOCD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: argocd-oidc-secret
+                  key: clientSecret
           volumeMounts:
             - name: realm-config
               mountPath: /config
