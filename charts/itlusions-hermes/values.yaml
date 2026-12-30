@@ -78,6 +78,17 @@ anthropicFederation:
     limits:
       memory: 256Mi
 
+# Extra command line tools for the agent.
+tools:
+  # GitHub CLI. The newest release is downloaded at every pod start, so a restart upgrades it.
+  # Needs outbound access to github.com.
+  gh:
+    enabled: false
+    # Secret with a GitHub token in key GH_TOKEN, used to sign in at pod start. The agent can read
+    # this token, so give it only the repositories and permissions the agent needs.
+    # Empty: sign in once with `gh auth login`; that sign-in is kept on the data volume.
+    existingSecret: ""
+
 # Secret with environment variables for the gateway pod (model and platform API keys).
 existingSecret: ""
 
