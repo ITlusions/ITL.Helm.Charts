@@ -1,10 +1,10 @@
 # itlusions-hermes documentation
 
-Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate pod. Image `v1.1.2`.
+Hermes Agent on Kubernetes: a gateway with an optional web UI in the same pod. Image `v1.1.2`.
 
 | Page | Content |
 |---|---|
-| [1.1 Architecture](1-architecture/1.1-architecture.md) | Pods, volume, ports, network |
+| [1.1 Architecture](1-architecture/1.1-architecture.md) | Pod, volume, ports, network, trust boundary |
 | [2.1 Install](2-configuration/2.1-install.md) | Requirements and install steps |
 | [2.2 Values reference](2-configuration/2.2-values-reference.md) | All chart values |
 | [2.3 Keycloak sign-in](2-configuration/2.3-keycloak-sign-in.md) | OIDC sign-in and the proposed client |
@@ -18,14 +18,17 @@ Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate p
 
 ## Test status
 
-Tested on kind:
+Tested on kind with chart 0.2.0:
 
-- Password sign-in.
-- NetworkPolicy blocking of incoming traffic.
-- Read-only root filesystem.
-- SPIFFE token readable by uid 10000, with the expected `sub` and `aud`.
+- Web UI reachable from an allowed namespace and not from another.
+- Without a sign-in provider the pod is not ready and has no endpoints.
 
-Tested on a Talos cluster with Longhorn and SPIRE:
+Tested with the image in Docker: password sign-in, the redirect to the OIDC provider, `/api/status`.
+
+Tested on kind with chart 0.1.x, not repeated: read-only root filesystem, SPIFFE token readable by uid 10000
+with the expected `sub` and `aud`.
+
+Tested on a Talos cluster with Longhorn and SPIRE, chart 0.1.x:
 
 - Chat with Claude through Workload Identity Federation, without an API key.
 
@@ -33,7 +36,8 @@ Not tested:
 
 - Keycloak login.
 - Ingress and TLS.
+- Upgrade from 0.1.x.
 - Chat with a model provider using an API key.
-- Dashboard together with Workload Identity Federation.
+- Chat in the web UI, also together with Workload Identity Federation.
 - Token renewal over a long-running pod.
 - Messaging platforms.
