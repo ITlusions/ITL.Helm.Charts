@@ -95,8 +95,9 @@ groups:
   - name: hermes
     subGroups:
       - name: access
-        realmRoles:
-          - hermes.access
+        clientRoles:
+          hermes:
+            - access
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -216,9 +217,6 @@ identityProviderMappers:
 # client that actually performs the exchange on the demo's behalf.
 roles:
   realm:
-    # Permission to sign in to the Hermes Agent dashboard. Checked by the "hermes browser" flow.
-    - name: hermes.access
-      description: Sign in to the Hermes Agent dashboard
     # Access to the SeaweedFS admin UI, checked by oauth2-proxy in the seaweedfs_roles claim.
     - name: itl-seaweedfs-admin
       description: SeaweedFS administrator
@@ -290,6 +288,12 @@ roles:
           grafana:
             - viewer
   client:
+    # Permission to sign in to the Hermes Agent dashboard: "hermes.access" is role "access" of
+    # client "hermes". Do not turn it into a realm role: Keycloak's role condition reads the dot
+    # as <client>.<role>, would not find a realm role of that name, and would let everyone in.
+    hermes:
+      - name: access
+        description: Sign in to the Hermes Agent dashboard
     seaweedfs:
       - name: admin
         description: SeaweedFS admin UI access
@@ -307,6 +311,14 @@ roles:
       - name: viewer
 
 clientScopes:
+  # Marker without claims. A default scope of the hermes client only, so that the
+  # "hermes post broker" flow can tell a Hermes login from any other login.
+  - name: hermes-login
+    description: Marks logins to the Hermes dashboard
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
   # Carries the user's seaweedfs client roles in the seaweedfs_roles claim. The seaweedfs client has
   # full scope off and a client scope mapping (end of this file).
   - name: seaweedfs-roles
@@ -447,7 +459,72 @@ authenticationFlows:
         requirement: REQUIRED
         priority: 20
 
+  # A login through an identity provider (GitHub, Azure) does not run "hermes browser". This flow
+  # applies the same role check and passkey there, and does nothing for other clients. It only
+  # works once it is set as "Post login flow" on each identity provider (not managed by this file).
+  - alias: hermes post broker
+    description: "Hermes dashboard: role hermes.access and passkey after an identity provider login"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - flowAlias: hermes post broker gate
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 10
+      # Without this step a login to any other client fails: all its steps would be skipped.
+      - authenticator: allow-access-authenticator
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+  - alias: hermes post broker gate
+    description: Runs for the hermes client only
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-client-scope
+        authenticatorConfig: hermes-is-hermes-login
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - flowAlias: hermes post broker require role
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 20
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 30
+  - alias: hermes post broker require role
+    description: Deny users without the role hermes.access
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: hermes-broker-without-access-role
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: deny-access-authenticator
+        authenticatorConfig: hermes-broker-deny-access
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+
 authenticatorConfig:
+  - alias: hermes-is-hermes-login
+    config:
+      client_scope: hermes-login
+      negate: "false"
+  - alias: hermes-broker-without-access-role
+    config:
+      condUserRole: hermes.access
+      negate: "true"
+  - alias: hermes-broker-deny-access
+    config:
+      denyErrorMessage: "You do not have access to Hermes."
   - alias: hermes-without-access-role
     config:
       condUserRole: hermes.access
@@ -461,7 +538,7 @@ clients:
   # token outlives the client session (30 minutes idle, 8 hours maximum).
   - clientId: hermes
     name: "Hermes Agent dashboard"
-    description: "Hermes dashboard login. Only users with realm role hermes.access, with a passkey."
+    description: "Hermes dashboard login. Only users with role hermes.access, with a passkey."
     enabled: true
     protocol: openid-connect
     publicClient: true
@@ -482,6 +559,7 @@ clients:
       - basic
       - profile
       - email
+      - hermes-login
     optionalClientScopes: []
     authenticationFlowBindingOverrides:
       browser: hermes browser
