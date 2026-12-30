@@ -5,5 +5,5 @@ description: >-
   kept on a PersistentVolumeClaim.
 icon: https://itlusions.com/assets/img/icon-512.png
 type: application
-version: 0.2.0
+version: 0.2.1
 appVersion: "1.1.2"
