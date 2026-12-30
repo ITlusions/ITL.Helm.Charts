@@ -27,6 +27,8 @@ metadata:
 data:
   reconcile_identities.py: |
 {{ .Files.Get "files/scripts/reconcile_identities.py" | nindent 4 }}
+  set_post_login_flow.py: |
+{{ .Files.Get "files/scripts/set_post_login_flow.py" | nindent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -247,6 +249,42 @@ spec:
             - name: shared
               mountPath: /shared
               readOnly: true
+        {{- with .Values.keycloakConfig.identityProviderPostLoginFlow }}
+        # Step 6: identity provider logins skip the client's browser flow, so they need their own check.
+        - name: set-post-login-flow
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          image: "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+          command: ["python3", "/scripts/set_post_login_flow.py"]
+          env:
+            - name: KC_URL
+              value: {{ $kcUrl | quote }}
+            - name: KC_REALM
+              value: "itlusions"
+            - name: POST_LOGIN_FLOW
+              value: {{ . | quote }}
+            - name: SSL_CERT_FILE
+              value: /tls-ca/ca.crt
+            - name: KC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-id
+            - name: KC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: "{{ $crName }}-admin"
+                  key: client-secret
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tls-ca
+              mountPath: /tls-ca
+              readOnly: true
+        {{- end }}
       containers:
         - name: done
           securityContext:
