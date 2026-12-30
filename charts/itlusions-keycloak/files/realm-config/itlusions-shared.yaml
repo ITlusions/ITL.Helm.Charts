@@ -553,6 +553,8 @@ clients:
       access.token.lifespan: "300"
       client.session.idle.timeout: "1800"
       client.session.max.lifespan: "28800"
+      # The realm theme has no importmap, so its passkey buttons do nothing. Built-in theme until that is fixed.
+      login_theme: keycloak.v2
     redirectUris:
       - "https://hermes.itlusions.com/auth/callback"
     defaultClientScopes:
