@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "itlusions-openlane.name" . }}
+  labels:
+    {{- include "itlusions-openlane.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "itlusions-openlane.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.server.httpPort }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.server.metricsPort }}
+      targetPort: metrics

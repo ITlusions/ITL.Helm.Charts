@@ -1,0 +1,27 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.deployer.name }}-release
+  namespace: {{ .Values.deployer.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.deployer.name }}-release
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.deployer.name }}
+    namespace: {{ .Values.deployer.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.deployer.name }}-keycloak
+  namespace: {{ .Values.deployer.keycloakNamespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.deployer.name }}-keycloak
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.deployer.name }}
+    namespace: {{ .Values.deployer.namespace }}

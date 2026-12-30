@@ -1,0 +1,13 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "itlusions-openfga.name" . }}
+  labels:
+    {{- include "itlusions-openfga.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "itlusions-openfga.selectorLabels" . | nindent 6 }}
+{{- end }}
