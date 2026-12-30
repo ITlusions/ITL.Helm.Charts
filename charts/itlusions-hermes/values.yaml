@@ -1,8 +1,8 @@
 image:
   repository: docker.io/nousresearch/hermes-agent
   # Tag is pinned together with the digest, so a moved tag does not change the rollout.
-  tag: "v1.1.1"
-  digest: "sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f"
+  tag: "v1.1.2"
+  digest: "sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312"
   pullPolicy: IfNotPresent
 
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
