@@ -1,0 +1,23 @@
+# Renders the profile and Claude Code setup in CI. Placeholders only.
+spiffe:
+  createClusterSPIFFEID: false
+profile:
+  enabled: true
+  name: example
+  source:
+    repository: https://git.example.com/example/profiles.git
+    path: profiles/example
+    ref: 0000000000000000000000000000000000000000
+    existingSecret: example
+    caConfigMap: example
+  plugins:
+    - name: example
+      ref: "0000000000000000000000000000000000000000"
+  enablePlugins:
+    - security-guidance
+tools:
+  claudeCode:
+    enabled: true
+resources:
+  limits:
+    memory: 2Gi

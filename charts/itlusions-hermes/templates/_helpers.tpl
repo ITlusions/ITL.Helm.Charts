@@ -72,6 +72,48 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end }}
 
+{{/* True when the bootstrap init container is needed. */}}
+{{- define "itlusions-hermes.bootstrap" -}}
+{{- if or .Values.profile.enabled .Values.tools.claudeCode.enabled }}true{{ end -}}
+{{- end }}
+
+{{- define "itlusions-hermes.validateBootstrap" -}}
+{{- if .Values.tools.claudeCode.enabled }}
+{{- if not (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.]+)?$" (toString .Values.tools.claudeCode.version)) }}
+{{- fail "tools.claudeCode.version must be an exact version, e.g. 1.2.3" }}
+{{- end }}
+{{- end }}
+{{- with .Values.profile }}
+{{- if .enabled }}
+{{- if or (not (regexMatch "^[a-z0-9][a-z0-9_-]{0,63}$" (toString .name))) (eq (toString .name) "default") }}
+{{- fail "profile.name is required: lowercase letters, digits, - or _, and not \"default\"" }}
+{{- end }}
+{{- if not (regexMatch "^https?://[^@[:space:]]+$" (toString .source.repository)) }}
+{{- fail "profile.source.repository must be an http(s) URL without credentials in it" }}
+{{- end }}
+{{- if and .source.existingSecret (not (hasPrefix "https://" .source.repository)) }}
+{{- fail "profile.source.existingSecret needs an https repository: the token is not sent over http" }}
+{{- end }}
+{{- if or (hasPrefix "/" (toString .source.path)) (contains ".." (toString .source.path)) }}
+{{- fail "profile.source.path must be a relative directory inside the repository" }}
+{{- end }}
+{{- if not (regexMatch "^[^-[:space:]][^[:space:]]*$" (toString .source.ref)) }}
+{{- fail "profile.source.ref is required: a commit SHA or tag" }}
+{{- end }}
+{{- range .plugins }}
+{{- if or (not (regexMatch "^[^[:space:]-][^[:space:]]*$" (toString .name))) (not (regexMatch "^[0-9a-f]{40}$" (toString .ref))) }}
+{{- fail "each profile.plugins entry needs a name and a ref of 40 hex characters" }}
+{{- end }}
+{{- end }}
+{{- range .enablePlugins }}
+{{- if not (regexMatch "^[A-Za-z0-9][A-Za-z0-9._/-]*$" (toString .)) }}
+{{- fail "profile.enablePlugins holds plugin names" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
 {{- define "itlusions-hermes.validateWebapp" -}}
 {{- /* Old release values would otherwise drop the web UI and its ingress without a word. */}}
 {{- if (.Values.dashboard).enabled }}

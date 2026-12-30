@@ -1,0 +1,11 @@
+{{- if include "itlusions-hermes.bootstrap" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}-bootstrap
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+data:
+  bootstrap.sh: |
+    {{- .Files.Get "files/bootstrap.sh" | replace "\r" "" | nindent 4 }}
+{{- end }}

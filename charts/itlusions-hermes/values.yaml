@@ -88,6 +88,49 @@ tools:
     # this token, so give it only the repositories and permissions the agent needs.
     # Empty: sign in once with `gh auth login`; that sign-in is kept on the data volume.
     existingSecret: ""
+  # Claude Code, installed with npm on the data volume. Installed again when the version changes.
+  # Signing in stays manual (see NOTES). Needs outbound access to registry.npmjs.org. Claude Code
+  # processes are large: raise resources.limits.memory to about 2Gi.
+  claudeCode:
+    enabled: false
+    version: "2.1.358"
+
+# A Hermes profile installed from a profile distribution in a git repository, with its plugins.
+# Only what is missing is added at pod start: changed profile files, .env values and sign-ins are
+# kept. A failed download does not stop the agent; see `kubectl logs <pod> -c bootstrap`.
+profile:
+  enabled: false
+  # Name of the profile. Required when enabled.
+  name: ""
+  source:
+    # https URL of the git repository. Required when enabled.
+    repository: ""
+    # Directory with distribution.yaml. Empty = the repository root.
+    path: ""
+    # Commit SHA (preferred) or tag. Required when enabled. A new ref does not change an installed
+    # profile: apply it with `hermes profile update <name>`.
+    ref: ""
+    # Secret with a read token for a private repository. Only the bootstrap container gets it.
+    existingSecret: ""
+    secretKey: token
+    # ConfigMap with the CA certificate (key ca.crt) of a git server with a private CA.
+    caConfigMap: ""
+  # Plugins to install and enable, each pinned to a full commit SHA. For a catalog plugin use the
+  # commit the image's catalog pins; the plugin security scan can block other commits.
+  # - name: <catalog-name>
+  #   ref: <40-character-sha>
+  plugins: []
+  # Bundled plugins to enable.
+  enablePlugins: []
+
+# Resources of the bootstrap init container (profile and Claude Code).
+bootstrap:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
 
 # Secret with environment variables for the gateway pod (model and platform API keys).
 existingSecret: ""
