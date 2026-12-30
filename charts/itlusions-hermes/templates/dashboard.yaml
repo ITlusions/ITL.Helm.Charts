@@ -71,17 +71,8 @@ spec:
             - name: HERMES_DASHBOARD_PUBLIC_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.auth.oidc.issuer }}
-            - name: HERMES_DASHBOARD_OIDC_ISSUER
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.auth.oidc.clientId }}
-            - name: HERMES_DASHBOARD_OIDC_CLIENT_ID
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.auth.oidc.scopes }}
-            - name: HERMES_DASHBOARD_OIDC_SCOPES
-              value: {{ . | quote }}
+            {{- with include "itlusions-hermes.oidcEnv" . | trim }}
+            {{- . | nindent 12 }}
             {{- end }}
           {{- if or .Values.existingSecret .Values.auth.existingSecret }}
           envFrom:

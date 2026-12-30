@@ -24,14 +24,26 @@ dashboard:
     limits:
       memory: 1Gi
 
-# Sign-in for the dashboard. Set OIDC, or a username and password in auth.existingSecret.
+# The newer web UI, served by the gateway itself. It shares a pod with the agent, its data and
+# its keys. Needs a sign-in (`auth`) and cannot be combined with `dashboard.enabled`.
+webapp:
+  enabled: false
+  port: 9119
+  # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
+  # ingress is enabled. One of the two is required.
+  publicUrl: ""
+  # IPs or CIDRs of your reverse proxy, e.g. the pod CIDR of the ingress controller. Without it
+  # the proxy's X-Forwarded-Proto and -For are ignored: no Secure cookies, wrong client IP.
+  trustedProxies: []
+
+# Sign-in for the web UI. Set OIDC, or a username and password in auth.existingSecret.
 # Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
 auth:
   oidc:
     issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
     clientId: ""
     scopes: "openid profile email"
-  # Secret for the dashboard only. For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
+  # Secret for the web UI's pod only (the gateway pod with webapp.enabled). For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
   # _PASSWORD and _SECRET. The chart does not create it.
   existingSecret: ""
 

@@ -29,6 +29,12 @@ The image is pinned by tag and digest (`nousresearch/hermes-agent:v1.1.2`).
 | `networkPolicy.enabled` | `true` | Restrict incoming traffic. |
 | `networkPolicy.ingressFrom` | `[]` | Peers allowed to reach the dashboard. Required with the ingress. |
 
+## Webapp (served by the gateway)
+
+`webapp.enabled` makes the gateway serve the newer web UI on port 9119. It is off by default, needs a sign-in (`auth`) and an address (`webapp.publicUrl` or the ingress host), and cannot be combined with `dashboard.enabled`. Set `webapp.trustedProxies` to your ingress controller's pod CIDR.
+
+The UI then shares a pod with the agent, its data and its keys. The chart does not yet route to it: the Service, Ingress and NetworkPolicy still target the dashboard only, so with `networkPolicy.enabled` nothing can connect.
+
 ## Sign-in
 
 The dashboard does not start without a sign-in provider:
