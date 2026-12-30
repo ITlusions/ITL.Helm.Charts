@@ -1,6 +1,6 @@
 # itlusions-hermes documentation
 
-Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate pod. Image `v1.1.1`.
+Hermes Agent on Kubernetes: a gateway, and an optional dashboard in a separate pod. Image `v1.1.2`.
 
 | Page | Content |
 |---|---|

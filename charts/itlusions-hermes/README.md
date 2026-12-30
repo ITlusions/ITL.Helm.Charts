@@ -11,7 +11,7 @@ Full documentation: [docs/index.md](docs/index.md).
 - `NetworkPolicy`: nothing connects to the gateway; only `networkPolicy.ingressFrom` reaches the dashboard.
 - A `PersistentVolumeClaim` mounted at `/opt/data`, a `ServiceAccount` without token mount, and with the dashboard on a `Service` and optional `Ingress`.
 
-The image is pinned by tag and digest (`nousresearch/hermes-agent:v1.1.1`).
+The image is pinned by tag and digest (`nousresearch/hermes-agent:v1.1.2`).
 
 ## Values
 
