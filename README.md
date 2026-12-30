@@ -17,6 +17,7 @@ Helm charts by ITlusions for Kubernetes platform services.
 | [itlusions-hellowrld](charts/itlusions-hellowrld) | Minimal hello world chart |
 | [itlusions-keycloak](charts/itlusions-keycloak) | Keycloak cluster and database |
 | [itlusions-keycloak-operator](charts/itlusions-keycloak-operator) | Keycloak Operator with its CRDs and RBAC |
+| [itlusions-matrix-synapse](charts/itlusions-matrix-synapse) | Matrix homeserver (Synapse) with Element Web, Sydent and PostgreSQL |
 | [itlusions-metallb](charts/itlusions-metallb) | Wrapper for the MetalLB load balancer |
 | [itlusions-trust-manager](charts/itlusions-trust-manager) | trust-manager, the companion to cert-manager |
 
