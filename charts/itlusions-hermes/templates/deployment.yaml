@@ -142,6 +142,76 @@ spec:
               mountPath: /opt/data
             - name: tmp
               mountPath: /tmp
+        {{- if .Values.tools.gh.enabled }}
+        # Installs the newest GitHub CLI release at every pod start. A failed download leaves a
+        # stub that says so, so the agent still starts.
+        - name: gh
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "-euo", "pipefail", "-c"]
+          args:
+            - |
+              install_gh() (
+                set -e
+                case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+                releases=https://github.com/cli/cli/releases
+                latest=$(curl -fsS -o /dev/null --retry 3 --max-time 30 -w '%{redirect_url}' "$releases/latest")
+                version=${latest##*/v}
+                name="gh_${version}_linux_${arch}"
+                cd /tmp
+                for file in "$name.tar.gz" "gh_${version}_checksums.txt"; do
+                  curl -fsSL --retry 3 --max-time 120 -o "$file" "$releases/download/v$version/$file"
+                done
+                grep " $name.tar.gz\$" "gh_${version}_checksums.txt" | sha256sum -c -
+                tar -xzf "$name.tar.gz"
+                install -m 0755 "$name/bin/gh" /tools/gh
+              )
+              # Not in an `if` or `||`: that would switch off `set -e` inside the function.
+              set +e
+              install_gh
+              status=$?
+              set -e
+              if [ "$status" -ne 0 ]; then
+                echo "WARNING: could not install gh; restart the pod to retry" >&2
+                printf '#!/bin/sh\necho "gh: download failed at pod start, restart the pod" >&2\nexit 127\n' > /tools/gh
+                chmod 0755 /tools/gh
+                exit 0
+              fi
+              /tools/gh --version
+              {{- if .Values.tools.gh.existingSecret }}
+              printf '%s' "$GH_LOGIN_TOKEN" | /tools/gh auth login --hostname github.com --git-protocol https --insecure-storage --with-token ||
+                echo "WARNING: gh could not sign in with the token; check the Secret" >&2
+              {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            {{- with .Values.tools.gh.existingSecret }}
+            - name: GH_CONFIG_DIR
+              value: /gh-config
+            - name: GH_LOGIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: GH_TOKEN
+            {{- end }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.tools.gh.existingSecret }}
+            - name: gh-config
+              mountPath: /gh-config
+            {{- end }}
+        {{- end }}
       containers:
         - name: hermes
           image: {{ include "itlusions-hermes.image" . }}
@@ -166,8 +236,14 @@ spec:
             timeoutSeconds: 5
           # With federation only the proxy needs the token, so the agent does not get it.
           {{- $spiffeToken := and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
-          {{- if or $spiffeToken (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
+          {{- $ghConfig := and .Values.tools.gh.enabled .Values.tools.gh.existingSecret }}
+          {{- if or $spiffeToken $ghConfig (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
           env:
+            {{- if $ghConfig }}
+            # Hermes removes GH_TOKEN from the agent's shell, but keeps GH_CONFIG_DIR.
+            - name: GH_CONFIG_DIR
+              value: /gh-config
+            {{- end }}
             {{- if $spiffeToken }}
             - name: SPIFFE_JWT_SVID_FILE
               value: /spiffe/jwt_svid.token
@@ -216,6 +292,20 @@ spec:
               mountPath: /tmp
             - name: run
               mountPath: /run
+            {{- if .Values.tools.gh.enabled }}
+            - name: tools
+              mountPath: /usr/local/bin/gh
+              subPath: gh
+              readOnly: true
+            - name: gitconfig
+              mountPath: /etc/gitconfig
+              subPath: gitconfig
+              readOnly: true
+            {{- if .Values.tools.gh.existingSecret }}
+            - name: gh-config
+              mountPath: /gh-config
+            {{- end }}
+            {{- end }}
       volumes:
         {{- if .Values.spiffe.enabled }}
         - name: spiffe-workload-api
@@ -238,6 +328,19 @@ spec:
           emptyDir: {}
         - name: run
           emptyDir: {}
+        {{- if .Values.tools.gh.enabled }}
+        - name: tools
+          emptyDir: {}
+        - name: gitconfig
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-gitconfig
+        {{- if .Values.tools.gh.existingSecret }}
+        # Holds the token: in memory, gone with the pod.
+        - name: gh-config
+          emptyDir:
+            medium: Memory
+        {{- end }}
+        {{- end }}
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:

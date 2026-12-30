@@ -1,0 +1,14 @@
+{{- if .Values.tools.gh.enabled }}
+# Lets git use the gh sign-in for github.com.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "itlusions-hermes.fullname" . }}-gitconfig
+  labels:
+    {{- include "itlusions-hermes.labels" . | nindent 4 }}
+data:
+  gitconfig: |
+    [credential "https://github.com"]
+      helper =
+      helper = !/usr/local/bin/gh auth git-credential
+{{- end }}

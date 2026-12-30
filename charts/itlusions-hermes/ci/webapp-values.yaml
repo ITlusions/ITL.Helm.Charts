@@ -18,3 +18,7 @@ networkPolicy:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: example
+tools:
+  gh:
+    enabled: true
+    existingSecret: example
