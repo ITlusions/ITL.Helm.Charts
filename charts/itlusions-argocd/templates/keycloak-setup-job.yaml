@@ -62,6 +62,8 @@ spec:
               value: {{ join "," .Values.keycloak.roles | quote }}
             - name: ARGOCD_HOSTNAME
               value: {{ .Values.hostname | quote }}
+            - name: CLI_CLIENT_ID
+              value: {{ .Values.keycloak.cliClientId | quote }}
             - name: CLI_REDIRECT_URI
               value: {{ .Values.keycloak.cliRedirectUri | quote }}
             - name: ITLC_CLIENTS

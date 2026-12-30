@@ -249,20 +249,24 @@ roles:
     # Gate for the Actions runner GitHub App setup page. Assign members by hand.
     - name: itl-runner-admin
       description: Access to the Actions runner setup page
-    # Platform realm roles for Argo CD. Each one holds the argocd client role as a composite,
-    # so a user with the realm role gets that client role in the argocd_roles claim.
+    # Platform realm roles for Argo CD. Each one holds its argocd client role and the lower ones
+    # as composites. An itlc client passes only one client role, so a higher realm role must hold
+    # the lower ones to sign in through it.
     - name: itl-argocd-admin
       description: Argo CD administrator
       composites:
         client:
           argocd:
             - admin
+            - developer
+            - viewer
     - name: itl-argocd-developer
       description: Argo CD developer
       composites:
         client:
           argocd:
             - developer
+            - viewer
     - name: itl-argocd-viewer
       description: Argo CD read-only viewer
       composites:
@@ -794,7 +798,9 @@ clients:
       - email
       - seaweedfs-s3-roles
 
-# Scope mappings: each per-action client may carry only its own argocd client role.
+# Scope mappings: the argocd client roles a client may put in a token. Each per-action client gets
+# only its own role, argocd-cli gets all three. Do not map these roles on the argocd-roles client
+# scope: its mappings apply to every client that has the scope.
 clientScopeMappings:
   seaweedfs-s3:
     - client: seaweedfs-s3
@@ -807,6 +813,11 @@ clientScopeMappings:
       roles:
         - admin
   argocd:
+    - client: argocd-cli
+      roles:
+        - admin
+        - developer
+        - viewer
     - client: argocd-read
       roles:
         - viewer
