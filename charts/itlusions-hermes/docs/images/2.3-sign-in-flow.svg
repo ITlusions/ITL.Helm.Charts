@@ -25,7 +25,7 @@
 <polyline points="140,250 857,250" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
 <text x="500.0" y="242" font-size="13" fill="#212529" text-anchor="middle">3. Authorization request</text>
 <polyline points="860,300 143,300" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
-<text x="500.0" y="292" font-size="13" fill="#212529" text-anchor="middle">4. Password, role hermes.access, security key</text>
+<text x="500.0" y="292" font-size="13" fill="#212529" text-anchor="middle">4. Password, role hermes.access, passkey or TOTP</text>
 <polyline points="860,470 143,470" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>
 <text x="500.0" y="462" font-size="13" fill="#212529" text-anchor="middle">5. Redirect with code to /auth/callback</text>
 <polyline points="140,510 497,510" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#a)"/>

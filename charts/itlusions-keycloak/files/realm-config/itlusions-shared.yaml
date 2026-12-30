@@ -424,11 +424,17 @@ clientScopes:
 
 # Browser login for the hermes client only, bound through its authenticationFlowBindingOverrides.
 # Hermes does not check roles, so Keycloak refuses other users here. There is no cookie step on
-# purpose: an existing SSO session must not skip the password, the role check or the passkey.
+# purpose: an existing SSO session must not skip the password, the role check or the second factor.
+#
+# Second factor: a passkey (WebAuthn) or a TOTP code. A user with neither must set up TOTP to get
+# in. That takes two conditional subflows: "second factor" offers what the user has, and "enrol
+# factor" runs only when "second factor" did not. Do not put the enrolment among the alternatives:
+# a user with only a passkey could then pick it and add a TOTP with just the password. TOTP setup
+# needs the required action CONFIGURE_TOTP, enabled by default and not managed by this file.
 # The job sets IMPORT_MANAGED_AUTHENTICATION_FLOW=no-delete, so other flows in the realm are kept.
 authenticationFlows:
   - alias: hermes browser
-    description: "Hermes dashboard: password, role hermes.access, passkey"
+    description: "Hermes dashboard: password, role hermes.access, passkey or TOTP"
     providerId: basic-flow
     topLevel: true
     builtIn: false
@@ -437,15 +443,19 @@ authenticationFlows:
         authenticatorFlow: false
         requirement: REQUIRED
         priority: 10
-      # The role check runs before the passkey step, so a refused user cannot enrol a passkey.
+      # The role check runs before the second factor, so a refused user cannot enrol one.
       - flowAlias: hermes require role
         authenticatorFlow: true
         requirement: CONDITIONAL
         priority: 20
-      - authenticator: webauthn-authenticator
-        authenticatorFlow: false
-        requirement: REQUIRED
+      - flowAlias: hermes second factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
         priority: 30
+      - flowAlias: hermes enrol factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 40
   - alias: hermes require role
     description: Deny users without the role hermes.access
     providerId: basic-flow
@@ -462,12 +472,45 @@ authenticationFlows:
         authenticatorFlow: false
         requirement: REQUIRED
         priority: 20
+  - alias: hermes second factor
+    description: Passkey or TOTP, for users who have one
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-configured
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 20
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 30
+  - alias: hermes enrol factor
+    description: Makes users without passkey or TOTP set up TOTP
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-sub-flow-executed
+        authenticatorConfig: hermes-no-second-factor
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
 
   # A login through an identity provider (GitHub, Azure) does not run "hermes browser". This flow
-  # applies the same role check and passkey there, and does nothing for other clients. It only
+  # applies the same role check and second factor there, and does nothing for other clients. It only
   # works once it is set as "Post login flow" on each identity provider (not managed by this file).
   - alias: hermes post broker
-    description: "Hermes dashboard: role hermes.access and passkey after an identity provider login"
+    description: "Hermes dashboard: role hermes.access, passkey or TOTP after an identity provider login"
     providerId: basic-flow
     topLevel: true
     builtIn: false
@@ -496,10 +539,14 @@ authenticationFlows:
         authenticatorFlow: true
         requirement: CONDITIONAL
         priority: 20
-      - authenticator: webauthn-authenticator
-        authenticatorFlow: false
-        requirement: REQUIRED
+      - flowAlias: hermes post broker second factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
         priority: 30
+      - flowAlias: hermes post broker enrol factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 40
   - alias: hermes post broker require role
     description: Deny users without the role hermes.access
     providerId: basic-flow
@@ -516,8 +563,49 @@ authenticationFlows:
         authenticatorFlow: false
         requirement: REQUIRED
         priority: 20
+  - alias: hermes post broker second factor
+    description: Passkey or TOTP, for users who have one
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-configured
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 20
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 30
+  - alias: hermes post broker enrol factor
+    description: Makes users without passkey or TOTP set up TOTP
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-sub-flow-executed
+        authenticatorConfig: hermes-post-broker-no-second-factor
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
 
 authenticatorConfig:
+  - alias: hermes-no-second-factor
+    config:
+      flow_to_check: hermes second factor
+      check_result: not-executed
+  - alias: hermes-post-broker-no-second-factor
+    config:
+      flow_to_check: hermes post broker second factor
+      check_result: not-executed
   - alias: hermes-is-hermes-login
     config:
       client_scope: hermes-login
@@ -542,7 +630,7 @@ clients:
   # token outlives the client session (30 minutes idle, 8 hours maximum).
   - clientId: hermes
     name: "Hermes Agent dashboard"
-    description: "Hermes dashboard login. Only users with role hermes.access, with a passkey."
+    description: "Hermes dashboard login. Only users with role hermes.access, with a passkey or TOTP."
     enabled: true
     protocol: openid-connect
     publicClient: true
