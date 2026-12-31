@@ -65,6 +65,16 @@
         "metallb"
       ],
       "automerge": false
+    },
+    {
+      "description": "Hermes tools image: wait two weeks before taking a new release",
+      "matchFileNames": ["images/**"],
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "kubectl stays within one minor of the cluster (1.37)",
+      "matchPackageNames": ["registry.k8s.io/kubectl"],
+      "allowedVersions": "<1.39"
     }
   ],
   "customManagers": [
