@@ -1,0 +1,55 @@
+name: Hermes tools image
+
+on:
+  pull_request:
+    paths: ["images/hermes-tools/**", ".github/workflows/hermes-tools-image.yml"]
+  push:
+    branches: [develop]
+    paths: ["images/hermes-tools/**", ".github/workflows/hermes-tools-image.yml"]
+  schedule:
+    # Monday 05:00 UTC, to pick up Debian security updates when no version changed.
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/itlusions/hermes-agent-tools
+    steps:
+      # Scheduled and manual runs start from the default branch; the image is always built from develop.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'develop' }}
+
+      - name: Build
+        run: |
+          base_tag=$(sed -nE 's#^FROM docker\.io/nousresearch/hermes-agent:([^@]+)@.*#\1#p' images/hermes-tools/Dockerfile)
+          test -n "$base_tag"
+          echo "BASE_TAG=$base_tag" >> "$GITHUB_ENV"
+          docker build --pull --no-cache -t "$IMAGE:$base_tag" images/hermes-tools
+
+      - name: Check that every tool starts
+        run: |
+          docker run --rm --user 10000 --read-only --tmpfs /tmp -e HOME=/tmp --entrypoint bash "$IMAGE:$BASE_TAG" -euc '
+            trivy --version; grype version; syft version; gitleaks version
+            kubectl version --client; helm version --short; kubeconform -v; kubescape version
+            crane version; cosign version; yq --version; jq --version
+            shellcheck --version; semgrep --version
+          '
+
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          revision=$(git rev-parse --short HEAD)
+          docker tag "$IMAGE:$BASE_TAG" "$IMAGE:$BASE_TAG-$revision"
+          docker push "$IMAGE:$BASE_TAG"
+          docker push "$IMAGE:$BASE_TAG-$revision"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$BASE_TAG" >> "$GITHUB_STEP_SUMMARY"
