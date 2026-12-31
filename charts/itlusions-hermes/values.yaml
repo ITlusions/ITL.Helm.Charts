@@ -5,6 +5,9 @@ image:
   digest: "sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312"
   pullPolicy: IfNotPresent
 
+# Names of existing pull secrets in the release namespace, for an image in a private registry.
+imagePullSecrets: []
+
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
 # with a Recreate strategy.
 

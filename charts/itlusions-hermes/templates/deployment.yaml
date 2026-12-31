@@ -32,6 +32,12 @@ spec:
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
       securityContext:
         # New volumes are owned by root; this lets uid 10000 write the state volume.
         fsGroup: 10000
