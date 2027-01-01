@@ -90,6 +90,14 @@ groups:
       - name: viewer
         realmRoles:
           - itl-grafana-viewer
+  # Hermes Agent dashboard. Every member acts as the single Hermes owner. No members are
+  # declared here: membership is managed by hand in the admin console.
+  - name: hermes
+    subGroups:
+      - name: access
+        clientRoles:
+          hermes:
+            - access
 
 # The headplane_role claim mapper (and a second, standard `groups` claim
 # mapper added alongside it 2026-10-24 - same mechanism, full group
@@ -241,20 +249,24 @@ roles:
     # Gate for the Actions runner GitHub App setup page. Assign members by hand.
     - name: itl-runner-admin
       description: Access to the Actions runner setup page
-    # Platform realm roles for Argo CD. Each one holds the argocd client role as a composite,
-    # so a user with the realm role gets that client role in the argocd_roles claim.
+    # Platform realm roles for Argo CD. Each one holds its argocd client role and the lower ones
+    # as composites. An itlc client passes only one client role, so a higher realm role must hold
+    # the lower ones to sign in through it.
     - name: itl-argocd-admin
       description: Argo CD administrator
       composites:
         client:
           argocd:
             - admin
+            - developer
+            - viewer
     - name: itl-argocd-developer
       description: Argo CD developer
       composites:
         client:
           argocd:
             - developer
+            - viewer
     - name: itl-argocd-viewer
       description: Argo CD read-only viewer
       composites:
@@ -280,6 +292,12 @@ roles:
           grafana:
             - viewer
   client:
+    # Permission to sign in to the Hermes Agent dashboard: "hermes.access" is role "access" of
+    # client "hermes". Do not turn it into a realm role: Keycloak's role condition reads the dot
+    # as <client>.<role>, would not find a realm role of that name, and would let everyone in.
+    hermes:
+      - name: access
+        description: Sign in to the Hermes Agent dashboard
     seaweedfs:
       - name: admin
         description: SeaweedFS admin UI access
@@ -297,6 +315,14 @@ roles:
       - name: viewer
 
 clientScopes:
+  # Marker without claims. A default scope of the hermes client only, so that the
+  # "hermes post broker" flow can tell a Hermes login from any other login.
+  - name: hermes-login
+    description: Marks logins to the Hermes dashboard
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
   # Carries the user's seaweedfs client roles in the seaweedfs_roles claim. The seaweedfs client has
   # full scope off and a client scope mapping (end of this file).
   - name: seaweedfs-roles
@@ -396,7 +422,242 @@ clientScopes:
           id.token.claim: "false"
           access.token.claim: "true"
 
+# Browser login for the hermes client only, bound through its authenticationFlowBindingOverrides.
+# Hermes does not check roles, so Keycloak refuses other users here. There is no cookie step on
+# purpose: an existing SSO session must not skip the password, the role check or the second factor.
+#
+# Second factor: a passkey (WebAuthn) or a TOTP code. A user with neither must set up TOTP to get
+# in. That takes two conditional subflows: "second factor" offers what the user has, and "enrol
+# factor" runs only when "second factor" did not. Do not put the enrolment among the alternatives:
+# a user with only a passkey could then pick it and add a TOTP with just the password. TOTP setup
+# needs the required action CONFIGURE_TOTP, enabled by default and not managed by this file.
+# The job sets IMPORT_MANAGED_AUTHENTICATION_FLOW=no-delete, so other flows in the realm are kept.
+authenticationFlows:
+  - alias: hermes browser
+    description: "Hermes dashboard: password, role hermes.access, passkey or TOTP"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-username-password-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      # The role check runs before the second factor, so a refused user cannot enrol one.
+      - flowAlias: hermes require role
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 20
+      - flowAlias: hermes second factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 30
+      - flowAlias: hermes enrol factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 40
+  - alias: hermes require role
+    description: Deny users without the role hermes.access
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: hermes-without-access-role
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: deny-access-authenticator
+        authenticatorConfig: hermes-deny-access
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+  - alias: hermes second factor
+    description: Passkey or TOTP, for users who have one
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-configured
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 20
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 30
+  - alias: hermes enrol factor
+    description: Makes users without passkey or TOTP set up TOTP
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-sub-flow-executed
+        authenticatorConfig: hermes-no-second-factor
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+
+  # A login through an identity provider (GitHub, Azure) does not run "hermes browser". This flow
+  # applies the same role check and second factor there, and does nothing for other clients. It only
+  # works once it is set as "Post login flow" on each identity provider (not managed by this file).
+  - alias: hermes post broker
+    description: "Hermes dashboard: role hermes.access, passkey or TOTP after an identity provider login"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - flowAlias: hermes post broker gate
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 10
+      # Without this step a login to any other client fails: all its steps would be skipped.
+      - authenticator: allow-access-authenticator
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+  - alias: hermes post broker gate
+    description: Runs for the hermes client only
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-client-scope
+        authenticatorConfig: hermes-is-hermes-login
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - flowAlias: hermes post broker require role
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 20
+      - flowAlias: hermes post broker second factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 30
+      - flowAlias: hermes post broker enrol factor
+        authenticatorFlow: true
+        requirement: CONDITIONAL
+        priority: 40
+  - alias: hermes post broker require role
+    description: Deny users without the role hermes.access
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: hermes-broker-without-access-role
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: deny-access-authenticator
+        authenticatorConfig: hermes-broker-deny-access
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+  - alias: hermes post broker second factor
+    description: Passkey or TOTP, for users who have one
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-configured
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: webauthn-authenticator
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 20
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: ALTERNATIVE
+        priority: 30
+  - alias: hermes post broker enrol factor
+    description: Makes users without passkey or TOTP set up TOTP
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-sub-flow-executed
+        authenticatorConfig: hermes-post-broker-no-second-factor
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 10
+      - authenticator: auth-otp-form
+        authenticatorFlow: false
+        requirement: REQUIRED
+        priority: 20
+
+authenticatorConfig:
+  - alias: hermes-no-second-factor
+    config:
+      flow_to_check: hermes second factor
+      check_result: not-executed
+  - alias: hermes-post-broker-no-second-factor
+    config:
+      flow_to_check: hermes post broker second factor
+      check_result: not-executed
+  - alias: hermes-is-hermes-login
+    config:
+      client_scope: hermes-login
+      negate: "false"
+  - alias: hermes-broker-without-access-role
+    config:
+      condUserRole: hermes.access
+      negate: "true"
+  - alias: hermes-broker-deny-access
+    config:
+      denyErrorMessage: "You do not have access to Hermes."
+  - alias: hermes-without-access-role
+    config:
+      condUserRole: hermes.access
+      negate: "true"
+  - alias: hermes-deny-access
+    config:
+      denyErrorMessage: "You do not have access to Hermes."
+
 clients:
+  # Hermes Agent dashboard. Public client with PKCE; full scope off; no offline_access, so no
+  # token outlives the client session (30 minutes idle, 8 hours maximum).
+  - clientId: hermes
+    name: "Hermes Agent dashboard"
+    description: "Hermes dashboard login. Only users with role hermes.access, with a passkey or TOTP."
+    enabled: true
+    protocol: openid-connect
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      resource-id: "8d0f4c2e-6b7a-4f1d-9c3e-2a5b7d9e1f04"
+      access.token.lifespan: "300"
+      client.session.idle.timeout: "1800"
+      client.session.max.lifespan: "28800"
+      # The realm theme has no importmap, so its passkey buttons do nothing. Built-in theme until that is fixed.
+      login_theme: keycloak.v2
+    redirectUris:
+      - "https://hermes.itlusions.com/auth/callback"
+    defaultClientScopes:
+      - basic
+      - profile
+      - email
+      - hermes-login
+    optionalClientScopes: []
+    authenticationFlowBindingOverrides:
+      browser: hermes browser
+
   # oauth2-proxy in front of the SeaweedFS admin UI. No secret here: Keycloak generates it.
   # Copy it by hand into the Secret that the SeaweedFS release reads. Do not add a ${...}
   # placeholder: the config job does not enable variable substitution.
@@ -420,6 +681,10 @@ clients:
     webOrigins:
       - "https://s3-admin.itlusions.com"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - seaweedfs-roles
@@ -445,6 +710,10 @@ clients:
     webOrigins:
       - "https://grafana.itlusions.com"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - grafana-roles
@@ -481,7 +750,7 @@ clients:
     # the config job reads from the argocd-oidc-secret Secret that the Argo CD chart creates.
     publicClient: false
     clientAuthenticatorType: client-secret
-    secret: ${ARGOCD_CLIENT_SECRET}
+    secret: $(env:ARGOCD_CLIENT_SECRET)
     standardFlowEnabled: true
     implicitFlowEnabled: false
     directAccessGrantsEnabled: false
@@ -492,6 +761,10 @@ clients:
     webOrigins:
       - "https://argocd.itlusions.nl"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -510,6 +783,10 @@ clients:
     redirectUris:
       - "http://localhost:8085/auth/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -532,6 +809,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -551,6 +832,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -570,6 +855,10 @@ clients:
       - "http://localhost:8767/callback"
       - "http://localhost:8768/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - argocd-roles
@@ -589,11 +878,17 @@ clients:
     redirectUris:
       - "http://127.0.0.1:8250/callback"
     defaultClientScopes:
+      - basic
+      - acr
+      - roles
+      - web-origins
       - profile
       - email
       - seaweedfs-s3-roles
 
-# Scope mappings: each per-action client may carry only its own argocd client role.
+# Scope mappings: the argocd client roles a client may put in a token. Each per-action client gets
+# only its own role, argocd-cli gets all three. Do not map these roles on the argocd-roles client
+# scope: its mappings apply to every client that has the scope.
 clientScopeMappings:
   seaweedfs-s3:
     - client: seaweedfs-s3
@@ -606,6 +901,11 @@ clientScopeMappings:
       roles:
         - admin
   argocd:
+    - client: argocd-cli
+      roles:
+        - admin
+        - developer
+        - viewer
     - client: argocd-read
       roles:
         - viewer

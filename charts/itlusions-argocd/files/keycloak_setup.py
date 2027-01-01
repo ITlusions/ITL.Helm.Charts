@@ -3,9 +3,11 @@
 Two modes, chosen with MODE:
 
 - check (default): read only. Verifies the clients, the client-role mapper, the client scope,
-  attachments, fullScopeAllowed and realm roles with their composites. Exits 1 and lists
-  everything missing. Use this when the objects are defined in the realm config in ITL.Helm.Charts.
-- ensure: creates whatever is missing, then verifies. Idempotent.
+  attachments, fullScopeAllowed, role scope mappings and realm roles with their composites. Exits
+  1 and lists everything wrong. Use this when the objects are defined in the realm config in
+  ITL.Helm.Charts.
+- ensure: creates whatever is missing and removes role mappings that widen a client, then
+  verifies. Idempotent.
 
 Requires a master-realm client with view-clients, manage-clients and manage-realm in REALM.
 """
@@ -28,6 +30,7 @@ CLIENT_ROLE_OWNER = os.environ["CLIENT_ROLE_OWNER"]
 CLIENT_ROLES = [r for r in os.environ["CLIENT_ROLES"].split(",") if r]
 ARGOCD_CLIENT_SECRET = os.environ.get("ARGOCD_CLIENT_SECRET", "")
 ARGOCD_HOSTNAME = os.environ["ARGOCD_HOSTNAME"]
+CLI_CLIENT_ID = os.environ["CLI_CLIENT_ID"]
 CLI_REDIRECT_URI = os.environ["CLI_REDIRECT_URI"]
 # itlc clients: "client:role" pairs, each public and allowed only its own argocd client role.
 ITLC_CLIENTS = dict(pair.split(":", 1) for pair in os.environ.get("ITLC_CLIENTS", "").split(",") if pair)
@@ -185,14 +188,19 @@ def ensure_clients(token):
                         print(f"Created client role {role!r} on {client_id!r}")
 
 
-def ensure_itlc_scope_mappings(token):
-    """Each itlc client may carry only its own argocd client role (fullScopeAllowed is off)."""
+def ensure_client_scope_mappings(token):
+    """Sets the argocd client roles each public client may carry (fullScopeAllowed is off).
+
+    An itlc client gets only its own role, the CLI client gets all of them.
+    """
     owner_uuid = find_client_uuid(token, CLIENT_ROLE_OWNER)
     if owner_uuid is None:
-        missing.append(f"client {CLIENT_ROLE_OWNER!r} (needed for the itlc scope mappings)")
+        missing.append(f"client {CLIENT_ROLE_OWNER!r} (needed for the client scope mappings)")
         return
     _, owner_roles = admin("GET", f"/clients/{owner_uuid}/roles", token)
-    for client_id, role in ITLC_CLIENTS.items():
+    wanted_by_client = {CLI_CLIENT_ID: set(CLIENT_ROLES)}
+    wanted_by_client.update({client_id: {role} for client_id, role in ITLC_CLIENTS.items()})
+    for client_id, wanted in wanted_by_client.items():
         uuid = find_client_uuid(token, client_id)
         if uuid is None:
             missing.append(f"client {client_id!r}")
@@ -200,20 +208,22 @@ def ensure_itlc_scope_mappings(token):
         _, mapped = admin("GET", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token)
         mapped = mapped or []
         mapped_names = {r["name"] for r in mapped}
-        if mapped_names == {role}:
+        if mapped_names == wanted:
             continue
         if not ENSURE:
-            missing.append(f"{client_id!r} scope mapping to only the {role!r} role on {CLIENT_ROLE_OWNER!r}")
+            missing.append(f"{client_id!r} scope mapping to exactly {sorted(wanted)} on {CLIENT_ROLE_OWNER!r}")
             continue
-        extra = [r for r in mapped if r["name"] != role]
+        extra = [r for r in mapped if r["name"] not in wanted]
         if extra:
             admin("DELETE", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token, body=extra)
-        if role not in mapped_names:
-            rep = next((r for r in owner_roles if r["name"] == role), None)
-            if rep is None:
-                raise RuntimeError(f"client role {role!r} does not exist on {CLIENT_ROLE_OWNER!r}")
-            admin("POST", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token, body=[rep])
-        print(f"Set scope mapping of {client_id!r} to the {role!r} role")
+        absent = wanted - mapped_names
+        unknown = absent - {r["name"] for r in owner_roles}
+        if unknown:
+            raise RuntimeError(f"client roles {sorted(unknown)} do not exist on {CLIENT_ROLE_OWNER!r}")
+        if absent:
+            reps = [r for r in owner_roles if r["name"] in absent]
+            admin("POST", f"/clients/{uuid}/scope-mappings/clients/{owner_uuid}", token, body=reps)
+        print(f"Set scope mapping of {client_id!r} to {sorted(wanted)}")
 
 
 def find_scope(token):
@@ -251,12 +261,16 @@ def ensure_client_scope(token):
                 admin("PUT", f"/client-scopes/{scope_id}/protocol-mappers/models/{existing['id']}", token, body=payload)
             print(f"Wrote client-role mapper for claim {CLAIM_NAME!r}")
 
-    aud_existing = next((m for m in mappers if m["name"] == AUDIENCE_MAPPER_NAME), None)
-    aud_matches = aud_existing is not None and all(
-        str(aud_existing["config"].get(key, "")).lower() == str(value).lower()
-        for key, value in AUDIENCE_MAPPER_CONFIG.items()
+    # Any audience mapper with these settings will do: the realm config may name it differently.
+    aud_matches = any(
+        m["protocolMapper"] == "oidc-audience-mapper" and all(
+            str(m["config"].get(key, "")).lower() == str(value).lower()
+            for key, value in AUDIENCE_MAPPER_CONFIG.items()
+        )
+        for m in mappers
     )
     if not aud_matches:
+        aud_existing = next((m for m in mappers if m["name"] == AUDIENCE_MAPPER_NAME), None)
         if not ENSURE:
             missing.append(f"audience mapper {AUDIENCE_MAPPER_NAME!r} adding {CLIENT_ROLE_OWNER!r} to aud")
         else:
@@ -269,22 +283,20 @@ def ensure_client_scope(token):
                 admin("PUT", f"/client-scopes/{scope_id}/protocol-mappers/models/{aud_existing['id']}", token, body=payload)
             print(f"Wrote audience mapper {AUDIENCE_MAPPER_NAME!r}")
 
-    # fullScopeAllowed is off on the Argo CD clients, so Keycloak only puts client roles in a token
-    # when the scope maps them. Without this mapping the argocd_roles claim is always empty.
+    # A role mapped on the scope reaches every client that has the scope, which would undo the
+    # per-client restriction.
     owner_uuid = find_client_uuid(token, CLIENT_ROLE_OWNER)
     if owner_uuid is None:
-        missing.append(f"client {CLIENT_ROLE_OWNER!r} (needed for the scope mapping)")
+        missing.append(f"client {CLIENT_ROLE_OWNER!r} (needed for the scope mapping check)")
     else:
         _, mapped = admin("GET", f"/client-scopes/{scope_id}/scope-mappings/clients/{owner_uuid}", token)
-        mapped_names = {r["name"] for r in (mapped or [])}
-        if not set(CLIENT_ROLES) <= mapped_names:
+        if mapped:
+            names = sorted(r["name"] for r in mapped)
             if not ENSURE:
-                missing.append(f"client roles {CLIENT_ROLES} mapped to scope {SCOPE_NAME!r}")
+                missing.append(f"no {CLIENT_ROLE_OWNER!r} roles mapped on scope {SCOPE_NAME!r} (remove {names})")
             else:
-                _, owner_roles = admin("GET", f"/clients/{owner_uuid}/roles", token)
-                wanted = [{"id": r["id"], "name": r["name"]} for r in owner_roles if r["name"] in CLIENT_ROLES]
-                admin("POST", f"/client-scopes/{scope_id}/scope-mappings/clients/{owner_uuid}", token, body=wanted)
-                print(f"Mapped client roles {CLIENT_ROLES} to scope {SCOPE_NAME!r}")
+                admin("DELETE", f"/client-scopes/{scope_id}/scope-mappings/clients/{owner_uuid}", token, body=mapped)
+                print(f"Removed client roles {names} from scope {SCOPE_NAME!r}")
 
     for client_id in CLIENT_IDS:
         uuid = wait_for_client(token, client_id) if ENSURE else find_client_uuid(token, client_id)
@@ -337,7 +349,7 @@ def main():
     ensure_clients(token)
     if DO_CLIENT_SCOPE:
         ensure_client_scope(token)
-        ensure_itlc_scope_mappings(token)
+        ensure_client_scope_mappings(token)
     else:
         print("Client scope step disabled")
     if DO_REALM_ROLES:
@@ -345,7 +357,7 @@ def main():
     else:
         print("Realm role step disabled")
     if missing:
-        print("MISSING in Keycloak (define them in the realm config in ITL.Helm.Charts, or set mode to ensure):", file=sys.stderr)
+        print("MISSING or wrong in Keycloak (define them in the realm config in ITL.Helm.Charts, or set mode to ensure):", file=sys.stderr)
         for item in missing:
             print(f"  - {item}", file=sys.stderr)
         sys.exit(1)

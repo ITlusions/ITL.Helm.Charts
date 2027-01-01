@@ -1,0 +1,44 @@
+{{- $fullname := include "itlusions-hermes.fullname" . -}}
+{{- $exec := printf "kubectl -n %s exec -it deploy/%s -c hermes -- /command/s6-setuidgid hermes" .Release.Namespace $fullname -}}
+{{- $home := "/opt/data" -}}
+{{- $profileFlag := "" -}}
+{{- $copilot := false -}}
+{{- if .Values.profile.enabled -}}
+{{- $home = printf "/opt/data/profiles/%s" .Values.profile.name -}}
+{{- $profileFlag = printf " -p %s" .Values.profile.name -}}
+{{- range .Values.profile.plugins -}}
+{{- if eq .name "github-copilot" -}}{{- $copilot = true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+Release {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ $fullname }}
+{{- if include "itlusions-hermes.bootstrap" . }}
+
+Profile and tool setup runs at every pod start. A failed step does not stop the agent; check it:
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ $fullname }} -c bootstrap
+{{- end }}
+{{- if or .Values.tools.claudeCode.enabled $copilot (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
+
+Sign-ins are manual and are kept on the data volume. The agent can read them.
+{{- if .Values.tools.claudeCode.enabled }}
+
+Claude Code:
+
+  {{ $exec }} env HOME={{ $home }}/home CLAUDE_CONFIG_DIR={{ $home }}/home/.claude /opt/data/.local/bin/claude auth login
+{{- end }}
+{{- if $copilot }}
+
+GitHub Copilot (shows a device code to enter on github.com):
+
+  {{ $exec }} env HOME=/opt/data HERMES_HOME=/opt/data /opt/hermes/.venv/bin/hermes{{ $profileFlag }} auth add copilot
+{{- end }}
+{{- if and .Values.webapp.enabled .Values.auth.oidc.issuer }}
+
+Web UI passkey: register one at your identity provider. With Keycloak this is the account page,
+under Account security, Signing in:
+
+  {{ trimSuffix "/" .Values.auth.oidc.issuer }}/account
+{{- end }}
+{{- end }}

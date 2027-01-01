@@ -5,34 +5,33 @@ image:
   digest: "sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312"
   pullPolicy: IfNotPresent
 
+# Names of existing pull secrets in the release namespace, for an image in a private registry.
+imagePullSecrets: []
+
 # Single writer: the state volume is ReadWriteOnce, so the Deployment runs one replica
 # with a Recreate strategy.
 
-# The web UI, in its own Deployment, separate from the gateway. Off by default: it refuses
-# to start without a sign-in provider, so set `auth` first.
-# Upstream has deprecated `hermes dashboard`; check this before moving to a newer image.
-dashboard:
+# The web UI (Webapp), served by the gateway itself. It shares a pod with the agent, its data and
+# its keys. Off by default: it needs a sign-in, so set `auth` first.
+webapp:
   enabled: false
   port: 9119
   # Address users open, e.g. https://<hermes-host>. Empty = https://<ingress.host> when the
-  # ingress is enabled, otherwise unset.
+  # ingress is enabled. One of the two is required.
   publicUrl: ""
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      memory: 1Gi
+  # IPs or CIDRs of your reverse proxy, e.g. the pod CIDR of the ingress controller. Without it
+  # the proxy's X-Forwarded-Proto and -For are ignored: no Secure cookies, wrong client IP.
+  trustedProxies: []
 
-# Sign-in for the dashboard. Set OIDC, or a username and password in auth.existingSecret.
+# Sign-in for the web UI. Set OIDC, or a username and password in auth.existingSecret.
 # Keycloak uses the self-hosted OIDC provider: the client must be a public PKCE (S256) client.
 auth:
   oidc:
     issuer: ""      # e.g. https://<keycloak-host>/realms/<realm>
     clientId: ""
     scopes: "openid profile email"
-  # Secret for the dashboard only. For password sign-in: HERMES_DASHBOARD_BASIC_AUTH_USERNAME,
-  # _PASSWORD and _SECRET. The chart does not create it.
+  # Secret added to the gateway pod with webapp.enabled. For password sign-in:
+  # HERMES_DASHBOARD_BASIC_AUTH_USERNAME, _PASSWORD and _SECRET. The chart does not create it.
   existingSecret: ""
 
 # SPIFFE workload identity for the gateway pod. Needs SPIRE, its CRDs and the SPIFFE CSI
@@ -62,7 +61,7 @@ spiffe:
 
 # Call Claude without an API key: a proxy sidecar in the gateway pod exchanges the SPIFFE token
 # for a short-lived Anthropic token (Workload Identity Federation). Needs spiffe.enabled and
-# spiffe.audience=https://api.anthropic.com. The dashboard pod has no identity and cannot use it.
+# spiffe.audience=https://api.anthropic.com.
 # The IDs come from the Claude Console; they are identifiers, not secrets.
 # A federation rule matches one identity (trust domain, namespace and ServiceAccount). See
 # examples/anthropic-federation.yaml.
@@ -82,14 +81,95 @@ anthropicFederation:
     limits:
       memory: 256Mi
 
-# Secret with environment variables for both pods (model and platform API keys).
+# Extra command line tools for the agent.
+tools:
+  # GitHub CLI. The newest release is downloaded at every pod start, so a restart upgrades it.
+  # Needs outbound access to github.com.
+  gh:
+    enabled: false
+    # Secret with a GitHub token in key GH_TOKEN, used to sign in at pod start. The agent can read
+    # this token, so give it only the repositories and permissions the agent needs.
+    # Empty: sign in once with `gh auth login`; that sign-in is kept on the data volume.
+    existingSecret: ""
+  # Claude Code, installed with npm on the data volume. Installed again when the version changes.
+  # Signing in stays manual (see NOTES). Needs outbound access to registry.npmjs.org. Claude Code
+  # processes are large: raise resources.limits.memory to about 2Gi.
+  claudeCode:
+    enabled: false
+    version: "2.1.358"
+
+# A Docker daemon beside the agent, so that a profile can run its terminal commands in its own
+# image: set terminal.backend: docker and terminal.docker_image in that profile's config.yaml.
+# The daemon runs privileged, and every process in the agent container can use it. Read
+# docs/2-configuration/2.6-docker-sandboxes.md first.
+docker:
+  enabled: false
+  image:
+    repository: docker.io/library/docker
+    tag: "29.10.2-dind"
+    digest: "sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c"
+  # Run the pod in its own user namespace, so root in the daemon is not root on the node. Needs
+  # Kubernetes 1.33 or newer and a node runtime that supports it.
+  userNamespace: true
+  # RuntimeClass of the pod, e.g. one for a sandboxed runtime. Empty = the default.
+  runtimeClassName: ""
+  # Space for sandbox images and containers. Gone when the pod is replaced.
+  storageSizeLimit: 20Gi
+  # Secret of type kubernetes.io/dockerconfigjson to pull private sandbox images. The agent can
+  # read it, so use a token that can only pull.
+  existingPullSecret: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 4Gi
+
+# A Hermes profile installed from a profile distribution in a git repository, with its plugins.
+# Only what is missing is added at pod start: changed profile files, .env values and sign-ins are
+# kept. A failed download does not stop the agent; see `kubectl logs <pod> -c bootstrap`.
+profile:
+  enabled: false
+  # Name of the profile. Required when enabled.
+  name: ""
+  source:
+    # https URL of the git repository. Required when enabled.
+    repository: ""
+    # Directory with distribution.yaml. Empty = the repository root.
+    path: ""
+    # Commit SHA (preferred) or tag. Required when enabled. A new ref does not change an installed
+    # profile: apply it with `hermes profile update <name>`.
+    ref: ""
+    # Secret with a read token for a private repository. Only the bootstrap container gets it.
+    existingSecret: ""
+    secretKey: token
+    # ConfigMap with the CA certificate (key ca.crt) of a git server with a private CA.
+    caConfigMap: ""
+  # Plugins to install and enable, each pinned to a full commit SHA. For a catalog plugin use the
+  # commit the image's catalog pins; the plugin security scan can block other commits.
+  # - name: <catalog-name>
+  #   ref: <40-character-sha>
+  plugins: []
+  # Bundled plugins to enable.
+  enablePlugins: []
+
+# Resources of the bootstrap init container (profile and Claude Code).
+bootstrap:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Secret with environment variables for the gateway pod (model and platform API keys).
 existingSecret: ""
 
-# Blocks all incoming traffic, except from ingressFrom to the dashboard. Needs a CNI that
+# Blocks all incoming traffic, except from ingressFrom to the Webapp. Needs a CNI that
 # enforces NetworkPolicy.
 networkPolicy:
   enabled: true
-  # NetworkPolicy peers allowed to reach the dashboard, e.g. your ingress controller:
+  # NetworkPolicy peers allowed to reach the Webapp, e.g. your ingress controller:
   # - namespaceSelector:
   #     matchLabels:
   #       kubernetes.io/metadata.name: <ingress-namespace>

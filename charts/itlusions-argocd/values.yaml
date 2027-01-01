@@ -1,13 +1,13 @@
 # ITlusions wrapper for Argo CD.
 #
 # Users sign in to Argo CD through Keycloak OIDC. A person holds a platform realm role
-# (itl-argocd-admin, itl-argocd-developer or itl-argocd-viewer). That realm role has the
-# argocd client roles admin, developer and viewer as composites. The client scope
+# (itl-argocd-admin, itl-argocd-developer or itl-argocd-viewer). That realm role has its argocd
+# client role (admin, developer or viewer) and the lower ones as composites. The client scope
 # argocd-roles writes those client roles to the argocd_roles claim, and Argo CD matches
 # its RBAC rules against that claim. See ITL.K8s/docs/3-authentication/3.8-claim-based-access.md.
 #
 # The realm roles, composites and client scope are defined in the realm config in
-# ITL.Helm.Charts (charts/itlusions-keycloak/.archive/files/realm-config/itlusions-shared.yaml).
+# ITL.Helm.Charts (charts/itlusions-keycloak/files/realm-config/itlusions-shared.yaml).
 # This chart creates only the client.
 
 # Public hostnames. The ingress, redirect, certificate and Keycloak client read these.
@@ -152,8 +152,9 @@ setup:
     - "argocd-write:developer"
     - "argocd-admin:admin"
   clientScope:
-    # Check only (mode: check): verifies the argocd-roles scope, its client-role mapper, the scope
-    # mapping, the default-scope attachment and fullScopeAllowed off. Owned by the realm config.
+    # Check only (mode: check): verifies the argocd-roles scope, its client-role mapper, the
+    # default-scope attachment, fullScopeAllowed off, the role mappings of argocd-cli and the itlc
+    # clients, and that the scope itself maps no roles. Owned by the realm config.
     enabled: true
     name: argocd-roles
     claim: argocd_roles
@@ -164,7 +165,10 @@ setup:
     # realm role : client role on keycloak.clientId
     map:
       - itl-argocd-admin:admin
+      - itl-argocd-admin:developer
+      - itl-argocd-admin:viewer
       - itl-argocd-developer:developer
+      - itl-argocd-developer:viewer
       - itl-argocd-viewer:viewer
   secret:
     # Creates argocd-oidc-secret in both namespaces, generated once and kept across upgrades.

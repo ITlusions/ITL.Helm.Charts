@@ -1,3 +1,6 @@
+{{- include "itlusions-hermes.validateWebapp" . }}
+{{- include "itlusions-hermes.validateBootstrap" . }}
+{{- $bootstrap := include "itlusions-hermes.bootstrap" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,13 +20,32 @@ spec:
       labels:
         {{- include "itlusions-hermes.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: gateway
-      {{- if .Values.anthropicFederation.enabled }}
+      {{- if or .Values.anthropicFederation.enabled $bootstrap }}
       annotations:
+        {{- if .Values.anthropicFederation.enabled }}
         checksum/anthropic-proxy: {{ .Files.Get "files/anthropic-proxy.py" | sha256sum }}
+        {{- end }}
+        {{- if $bootstrap }}
+        checksum/bootstrap: {{ .Files.Get "files/bootstrap.sh" | sha256sum }}
+        {{- end }}
       {{- end }}
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
       automountServiceAccountToken: false
+      {{- if .Values.docker.enabled }}
+      {{- if .Values.docker.userNamespace }}
+      hostUsers: false
+      {{- end }}
+      {{- with .Values.docker.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
       securityContext:
         # New volumes are owned by root; this lets uid 10000 write the state volume.
         fsGroup: 10000
@@ -97,7 +119,8 @@ spec:
               readOnly: true
         {{- end }}
         {{- end }}
-        # The gateway must not serve a web UI: that is the dashboard Deployment's job.
+        # The gateway serves the Webapp only with webapp.enabled. The setting stays on the volume,
+        # so it is written on every start, also when off.
         - name: config
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -105,7 +128,15 @@ spec:
           args:
             - |
               [ -f "$HERMES_HOME/config.yaml" ] || cp /opt/hermes/cli-config.yaml.example "$HERMES_HOME/config.yaml"
+              {{- if .Values.webapp.enabled }}
+              hermes config set webapp.host 0.0.0.0
+              hermes config set webapp.port {{ .Values.webapp.port }}
+              hermes config set webapp.public_url {{ include "itlusions-hermes.webappPublicUrl" . | squote }}
+              hermes config set dashboard.trusted_proxies {{ .Values.webapp.trustedProxies | default list | toJson | squote }}
+              hermes config set webapp.enabled true
+              {{- else }}
               hermes config set webapp.enabled false
+              {{- end }}
               {{- with .Values.anthropicFederation }}
               {{- if .enabled }}
               # The api_key is a placeholder: the proxy replaces it with the federated token.
@@ -132,13 +163,200 @@ spec:
               mountPath: /opt/data
             - name: tmp
               mountPath: /tmp
+        {{- if .Values.tools.gh.enabled }}
+        # Installs the newest GitHub CLI release at every pod start. A failed download leaves a
+        # stub that says so, so the agent still starts.
+        - name: gh
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "-euo", "pipefail", "-c"]
+          args:
+            - |
+              install_gh() (
+                set -e
+                case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+                releases=https://github.com/cli/cli/releases
+                latest=$(curl -fsS -o /dev/null --retry 3 --max-time 30 -w '%{redirect_url}' "$releases/latest")
+                version=${latest##*/v}
+                name="gh_${version}_linux_${arch}"
+                cd /tmp
+                for file in "$name.tar.gz" "gh_${version}_checksums.txt"; do
+                  curl -fsSL --retry 3 --max-time 120 -o "$file" "$releases/download/v$version/$file"
+                done
+                grep " $name.tar.gz\$" "gh_${version}_checksums.txt" | sha256sum -c -
+                tar -xzf "$name.tar.gz"
+                install -m 0755 "$name/bin/gh" /tools/gh
+              )
+              # Not in an `if` or `||`: that would switch off `set -e` inside the function.
+              set +e
+              install_gh
+              status=$?
+              set -e
+              if [ "$status" -ne 0 ]; then
+                echo "WARNING: could not install gh; restart the pod to retry" >&2
+                printf '#!/bin/sh\necho "gh: download failed at pod start, restart the pod" >&2\nexit 127\n' > /tools/gh
+                chmod 0755 /tools/gh
+                exit 0
+              fi
+              /tools/gh --version
+              {{- if .Values.tools.gh.existingSecret }}
+              printf '%s' "$GH_LOGIN_TOKEN" | /tools/gh auth login --hostname github.com --git-protocol https --insecure-storage --with-token ||
+                echo "WARNING: gh could not sign in with the token; check the Secret" >&2
+              {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            {{- with .Values.tools.gh.existingSecret }}
+            - name: GH_CONFIG_DIR
+              value: /gh-config
+            - name: GH_LOGIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: GH_TOKEN
+            {{- end }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.tools.gh.existingSecret }}
+            - name: gh-config
+              mountPath: /gh-config
+            {{- end }}
+        {{- end }}
+        {{- if $bootstrap }}
+        # Adds the profile, its plugins and Claude Code to the data volume when they are missing.
+        # It always exits 0, so a failed download does not stop the agent; its log has the warnings.
+        - name: bootstrap
+          image: {{ include "itlusions-hermes.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "/etc/bootstrap/bootstrap.sh"]
+          env:
+            - name: HERMES_HOME
+              value: /opt/data
+            - name: HOME
+              value: /tmp
+            {{- with .Values.profile }}
+            {{- if .enabled }}
+            - name: PROFILE_NAME
+              value: {{ .name | quote }}
+            - name: PROFILE_REPOSITORY
+              value: {{ .source.repository | quote }}
+            - name: PROFILE_PATH
+              value: {{ .source.path | default "." | quote }}
+            - name: PROFILE_REF
+              value: {{ .source.ref | quote }}
+            {{- if .source.existingSecret }}
+            # Optional: a missing Secret makes the download fail, not the pod.
+            - name: PROFILE_GIT_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .source.existingSecret }}
+                  key: {{ .source.secretKey }}
+                  optional: true
+            {{- end }}
+            {{- if .source.caConfigMap }}
+            - name: GIT_SSL_CAINFO
+              value: /etc/bootstrap-ca/ca.crt
+            {{- end }}
+            {{- with .plugins }}
+            - name: PROFILE_PLUGINS
+              value: |-
+                {{- range . }}
+                {{ .name }} {{ .ref }}
+                {{- end }}
+            {{- end }}
+            {{- with .enablePlugins }}
+            - name: PROFILE_ENABLE_PLUGINS
+              value: {{ join "\n" . | quote }}
+            {{- end }}
+            {{- if $.Values.anthropicFederation.enabled }}
+            - name: FEDERATION_URL
+              value: "http://127.0.0.1:{{ $.Values.anthropicFederation.port }}"
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.tools.claudeCode.enabled }}
+            - name: CLAUDE_CODE_VERSION
+              value: {{ .Values.tools.claudeCode.version | quote }}
+            {{- end }}
+          securityContext:
+            runAsUser: 10000
+            runAsGroup: 10000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.bootstrap.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+            - name: bootstrap
+              mountPath: /etc/bootstrap
+              readOnly: true
+            {{- if and .Values.profile.enabled .Values.profile.source.caConfigMap }}
+            - name: bootstrap-ca
+              mountPath: /etc/bootstrap-ca
+              readOnly: true
+            {{- end }}
+        {{- end }}
+        {{- if .Values.docker.enabled }}
+        # Native sidecar with the Docker daemon. It listens on a socket in a shared volume only.
+        # The data and tmp volumes have the same paths as in the agent container, because the
+        # daemon resolves the sandbox mounts that Hermes asks for.
+        - name: docker
+          image: "{{ .Values.docker.image.repository }}:{{ .Values.docker.image.tag }}@{{ .Values.docker.image.digest }}"
+          restartPolicy: Always
+          args: ["dockerd", "--host=unix:///var/run/docker-sock/docker.sock", "--group=10000"]
+          env:
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          startupProbe:
+            exec:
+              command: ["docker", "--host=unix:///var/run/docker-sock/docker.sock", "info"]
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["docker", "--host=unix:///var/run/docker-sock/docker.sock", "info"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .Values.docker.resources | nindent 12 }}
+          volumeMounts:
+            - name: docker-socket
+              mountPath: /var/run/docker-sock
+            - name: docker-storage
+              mountPath: /var/lib/docker
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
       containers:
         - name: hermes
           image: {{ include "itlusions-hermes.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["gateway", "run"]
           # Ready once the supervised gateway reports itself running: on a first start that is
-          # well after the container starts.
+          # well after the container starts. The Webapp is checked too, because the gateway
+          # stays "running" when the Webapp refuses to start.
           readinessProbe:
             exec:
               command:
@@ -147,19 +365,60 @@ spec:
                 - |
                   f=/opt/data/gateway_state.json
                   pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$f")
-                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ]
+                  grep -q '"gateway_state":"running"' "$f" && [ -n "$pid" ] && [ -d "/proc/$pid" ] || exit 1
+                  {{- if .Values.webapp.enabled }}
+                  curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{{ .Values.webapp.port }}/api/status
+                  {{- end }}
             periodSeconds: 10
             timeoutSeconds: 5
           # With federation only the proxy needs the token, so the agent does not get it.
-          {{- if and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
+          {{- $spiffeToken := and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
+          {{- $ghConfig := and .Values.tools.gh.enabled .Values.tools.gh.existingSecret }}
+          {{- if or $spiffeToken $ghConfig .Values.docker.enabled .Values.tools.claudeCode.enabled (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
           env:
+            {{- if .Values.docker.enabled }}
+            - name: DOCKER_HOST
+              value: unix:///var/run/docker-sock/docker.sock
+            {{- if .Values.docker.existingPullSecret }}
+            - name: DOCKER_CONFIG
+              value: /docker-config
+            {{- end }}
+            {{- end }}
+            {{- if .Values.tools.claudeCode.enabled }}
+            # Keeps the pinned version: the Claude provider plugin would otherwise update it.
+            - name: DISABLE_AUTOUPDATER
+              value: "1"
+            {{- end }}
+            {{- if $ghConfig }}
+            # Hermes removes GH_TOKEN from the agent's shell, but keeps GH_CONFIG_DIR.
+            - name: GH_CONFIG_DIR
+              value: /gh-config
+            {{- end }}
+            {{- if $spiffeToken }}
             - name: SPIFFE_JWT_SVID_FILE
               value: /spiffe/jwt_svid.token
+            {{- end }}
+            {{- if .Values.webapp.enabled }}
+            {{- include "itlusions-hermes.oidcEnv" . | trim | nindent 12 }}
+            {{- end }}
           {{- end }}
-          {{- with .Values.existingSecret }}
+          {{- $authSecret := ternary .Values.auth.existingSecret "" .Values.webapp.enabled }}
+          {{- if or .Values.existingSecret $authSecret }}
           envFrom:
+            {{- with .Values.existingSecret }}
             - secretRef:
                 name: {{ . }}
+            {{- end }}
+            {{- with $authSecret }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.webapp.enabled }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.webapp.port }}
+              protocol: TCP
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
@@ -183,6 +442,29 @@ spec:
               mountPath: /tmp
             - name: run
               mountPath: /run
+            {{- if .Values.docker.enabled }}
+            - name: docker-socket
+              mountPath: /var/run/docker-sock
+            {{- if .Values.docker.existingPullSecret }}
+            - name: docker-config
+              mountPath: /docker-config
+              readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- if .Values.tools.gh.enabled }}
+            - name: tools
+              mountPath: /usr/local/bin/gh
+              subPath: gh
+              readOnly: true
+            - name: gitconfig
+              mountPath: /etc/gitconfig
+              subPath: gitconfig
+              readOnly: true
+            {{- if .Values.tools.gh.existingSecret }}
+            - name: gh-config
+              mountPath: /gh-config
+            {{- end }}
+            {{- end }}
       volumes:
         {{- if .Values.spiffe.enabled }}
         - name: spiffe-workload-api
@@ -201,10 +483,48 @@ spec:
           configMap:
             name: {{ include "itlusions-hermes.fullname" . }}-anthropic-proxy
         {{- end }}
+        {{- if $bootstrap }}
+        - name: bootstrap
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-bootstrap
+        {{- if and .Values.profile.enabled .Values.profile.source.caConfigMap }}
+        - name: bootstrap-ca
+          configMap:
+            name: {{ .Values.profile.source.caConfigMap }}
+        {{- end }}
+        {{- end }}
         - name: tmp
           emptyDir: {}
         - name: run
           emptyDir: {}
+        {{- if .Values.docker.enabled }}
+        - name: docker-socket
+          emptyDir: {}
+        - name: docker-storage
+          emptyDir:
+            sizeLimit: {{ .Values.docker.storageSizeLimit }}
+        {{- with .Values.docker.existingPullSecret }}
+        - name: docker-config
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: .dockerconfigjson
+                path: config.json
+        {{- end }}
+        {{- end }}
+        {{- if .Values.tools.gh.enabled }}
+        - name: tools
+          emptyDir: {}
+        - name: gitconfig
+          configMap:
+            name: {{ include "itlusions-hermes.fullname" . }}-gitconfig
+        {{- if .Values.tools.gh.existingSecret }}
+        # Holds the token: in memory, gone with the pod.
+        - name: gh-config
+          emptyDir:
+            medium: Memory
+        {{- end }}
+        {{- end }}
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:

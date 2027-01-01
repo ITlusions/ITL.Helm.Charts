@@ -73,6 +73,8 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         headers = {k.lower(): v for k, v in self.headers.items() if k.lower() not in DROP_REQUEST}
         betas = [b for b in headers.get("anthropic-beta", "").split(",") if b]
         headers.setdefault("anthropic-version", "2023-06-01")  # Hermes omits it on model discovery
+        # Replies are relayed as raw bytes, and Hermes cannot decode brotli (model discovery failed on it).
+        headers["accept-encoding"] = "identity"
         headers["anthropic-beta"] = ",".join(dict.fromkeys(betas + [OAUTH_BETA]))
         started = False
         try:

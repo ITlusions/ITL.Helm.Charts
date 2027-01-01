@@ -1,15 +1,15 @@
-{{- if .Values.dashboard.enabled }}
+{{- if .Values.webapp.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "itlusions-hermes.fullname" . }}-dashboard
+  name: {{ include "itlusions-hermes.fullname" . }}
   labels:
     {{- include "itlusions-hermes.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   selector:
     {{- include "itlusions-hermes.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/component: dashboard
+    app.kubernetes.io/component: gateway
   ports:
     - name: http
       port: {{ .Values.service.port }}
