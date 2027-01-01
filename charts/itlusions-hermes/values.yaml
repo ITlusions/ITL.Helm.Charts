@@ -98,6 +98,33 @@ tools:
     enabled: false
     version: "2.1.358"
 
+# A Docker daemon beside the agent, so that a profile can run its terminal commands in its own
+# image: set terminal.backend: docker and terminal.docker_image in that profile's config.yaml.
+# The daemon runs privileged, and every process in the agent container can use it. Read
+# docs/2-configuration/2.6-docker-sandboxes.md first.
+docker:
+  enabled: false
+  image:
+    repository: docker.io/library/docker
+    tag: "29.10.2-dind"
+    digest: "sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c"
+  # Run the pod in its own user namespace, so root in the daemon is not root on the node. Needs
+  # Kubernetes 1.33 or newer and a node runtime that supports it.
+  userNamespace: true
+  # RuntimeClass of the pod, e.g. one for a sandboxed runtime. Empty = the default.
+  runtimeClassName: ""
+  # Space for sandbox images and containers. Gone when the pod is replaced.
+  storageSizeLimit: 20Gi
+  # Secret of type kubernetes.io/dockerconfigjson to pull private sandbox images. The agent can
+  # read it, so use a token that can only pull.
+  existingPullSecret: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 4Gi
+
 # A Hermes profile installed from a profile distribution in a git repository, with its plugins.
 # Only what is missing is added at pod start: changed profile files, .env values and sign-ins are
 # kept. A failed download does not stop the agent; see `kubectl logs <pod> -c bootstrap`.

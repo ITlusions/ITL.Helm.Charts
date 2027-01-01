@@ -1,0 +1,4 @@
+# Renders the Docker daemon sidecar.
+docker:
+  enabled: true
+  existingPullSecret: sandbox-registry

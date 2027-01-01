@@ -10,6 +10,7 @@ Hermes Agent on Kubernetes: a gateway with an optional web UI in the same pod. I
 | [2.3 Keycloak sign-in](2-configuration/2.3-keycloak-sign-in.md) | OIDC sign-in and the proposed client |
 | [2.4 Claude without an API key](2-configuration/2.4-claude-without-api-key.md) | Workload Identity Federation with SPIFFE |
 | [2.5 Profile, plugins and Claude Code](2-configuration/2.5-profile-and-claude-code.md) | Set up an agent profile; sign-ins |
+| [2.6 Docker sandboxes](2-configuration/2.6-docker-sandboxes.md) | A different image for each profile; what it costs in security |
 | [3.1 Security controls](3-security/3.1-security-controls.md) | What the chart and CI enforce |
 | [3.2 SPIFFE identity](3-security/3.2-spiffe-identity.md) | Workload identity and how to use it |
 | [3.3 AI workload gaps](3-security/3.3-ai-workload-gaps.md) | What is not protected yet |

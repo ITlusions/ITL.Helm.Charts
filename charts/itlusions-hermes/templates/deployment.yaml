@@ -32,6 +32,14 @@ spec:
     spec:
       serviceAccountName: {{ include "itlusions-hermes.serviceAccountName" . }}
       automountServiceAccountToken: false
+      {{- if .Values.docker.enabled }}
+      {{- if .Values.docker.userNamespace }}
+      hostUsers: false
+      {{- end }}
+      {{- with .Values.docker.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- range . }}
@@ -305,6 +313,42 @@ spec:
               readOnly: true
             {{- end }}
         {{- end }}
+        {{- if .Values.docker.enabled }}
+        # Native sidecar with the Docker daemon. It listens on a socket in a shared volume only.
+        # The data and tmp volumes have the same paths as in the agent container, because the
+        # daemon resolves the sandbox mounts that Hermes asks for.
+        - name: docker
+          image: "{{ .Values.docker.image.repository }}:{{ .Values.docker.image.tag }}@{{ .Values.docker.image.digest }}"
+          restartPolicy: Always
+          args: ["dockerd", "--host=unix:///var/run/docker-sock/docker.sock", "--group=10000"]
+          env:
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          startupProbe:
+            exec:
+              command: ["docker", "--host=unix:///var/run/docker-sock/docker.sock", "info"]
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["docker", "--host=unix:///var/run/docker-sock/docker.sock", "info"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .Values.docker.resources | nindent 12 }}
+          volumeMounts:
+            - name: docker-socket
+              mountPath: /var/run/docker-sock
+            - name: docker-storage
+              mountPath: /var/lib/docker
+            - name: data
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
       containers:
         - name: hermes
           image: {{ include "itlusions-hermes.image" . }}
@@ -330,8 +374,16 @@ spec:
           # With federation only the proxy needs the token, so the agent does not get it.
           {{- $spiffeToken := and .Values.spiffe.enabled (not .Values.anthropicFederation.enabled) }}
           {{- $ghConfig := and .Values.tools.gh.enabled .Values.tools.gh.existingSecret }}
-          {{- if or $spiffeToken $ghConfig .Values.tools.claudeCode.enabled (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
+          {{- if or $spiffeToken $ghConfig .Values.docker.enabled .Values.tools.claudeCode.enabled (and .Values.webapp.enabled .Values.auth.oidc.issuer) }}
           env:
+            {{- if .Values.docker.enabled }}
+            - name: DOCKER_HOST
+              value: unix:///var/run/docker-sock/docker.sock
+            {{- if .Values.docker.existingPullSecret }}
+            - name: DOCKER_CONFIG
+              value: /docker-config
+            {{- end }}
+            {{- end }}
             {{- if .Values.tools.claudeCode.enabled }}
             # Keeps the pinned version: the Claude provider plugin would otherwise update it.
             - name: DISABLE_AUTOUPDATER
@@ -390,6 +442,15 @@ spec:
               mountPath: /tmp
             - name: run
               mountPath: /run
+            {{- if .Values.docker.enabled }}
+            - name: docker-socket
+              mountPath: /var/run/docker-sock
+            {{- if .Values.docker.existingPullSecret }}
+            - name: docker-config
+              mountPath: /docker-config
+              readOnly: true
+            {{- end }}
+            {{- end }}
             {{- if .Values.tools.gh.enabled }}
             - name: tools
               mountPath: /usr/local/bin/gh
@@ -436,6 +497,21 @@ spec:
           emptyDir: {}
         - name: run
           emptyDir: {}
+        {{- if .Values.docker.enabled }}
+        - name: docker-socket
+          emptyDir: {}
+        - name: docker-storage
+          emptyDir:
+            sizeLimit: {{ .Values.docker.storageSizeLimit }}
+        {{- with .Values.docker.existingPullSecret }}
+        - name: docker-config
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: .dockerconfigjson
+                path: config.json
+        {{- end }}
+        {{- end }}
         {{- if .Values.tools.gh.enabled }}
         - name: tools
           emptyDir: {}
