@@ -20,6 +20,12 @@
 realm: itlusions
 enabled: true
 
+# "Remember me" on the login form: 24 hours idle, 7 days maximum. Sessions without it keep
+# Keycloak's defaults. It applies to every client in the realm that has no shorter limit.
+rememberMe: true
+ssoSessionIdleTimeoutRememberMe: 86400
+ssoSessionMaxLifespanRememberMe: 604800
+
 # From ITL.K8s/docs/3-authentication/3.4-personas-and-roles.md - fill in
 # real members in the Keycloak admin console, this only creates the groups
 # themselves.
@@ -627,7 +633,8 @@ authenticatorConfig:
 
 clients:
   # Hermes Agent dashboard. Public client with PKCE; full scope off; no offline_access, so no
-  # token outlives the client session (30 minutes idle, 8 hours maximum).
+  # token outlives the client session (24 hours idle, 7 days maximum with "Remember me";
+  # the realm limits of 30 minutes and 10 hours without it).
   - clientId: hermes
     name: "Hermes Agent dashboard"
     description: "Hermes dashboard login. Only users with role hermes.access, with a passkey or TOTP."
@@ -643,8 +650,8 @@ clients:
       pkce.code.challenge.method: S256
       resource-id: "8d0f4c2e-6b7a-4f1d-9c3e-2a5b7d9e1f04"
       access.token.lifespan: "300"
-      client.session.idle.timeout: "1800"
-      client.session.max.lifespan: "28800"
+      client.session.idle.timeout: "86400"
+      client.session.max.lifespan: "604800"
       # The realm theme has no importmap, so its passkey buttons do nothing. Built-in theme until that is fixed.
       login_theme: keycloak.v2
     redirectUris:
